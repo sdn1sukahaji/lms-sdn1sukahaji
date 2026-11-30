@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>LMS V5.0 — Portal Pembelajaran & Analitik Digital SDN 1 Sukahaji</title>
+<title>LMS V5.1 — Portal Pembelajaran & Analitik Digital SDN 1 Sukahaji</title>
 <style>
 /* =========================================================================
    1. DESIGN TOKENS (LIGHT & DARK MODE)
@@ -101,6 +101,10 @@ a { color: inherit; }
 .form-control:focus, .input-box input:focus {
   background: var(--surface); border-color: var(--primary); box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
 }
+.form-control[readonly] {
+  opacity: 0.72; cursor: not-allowed; border-style: dashed;
+}
+.field-hint { display: block; font-size: 11.5px; color: var(--muted); margin-top: 4px; font-weight: 600; }
 .toggle-pass { position: absolute; right: 12px; background: none; border: none; cursor: pointer; font-size: 17px; color: var(--muted); }
 .btn-login {
   width: 100%; padding: 13px; border: none; border-radius: 13px;
@@ -200,9 +204,7 @@ a { color: inherit; }
 }
 .icon-btn:hover { border-color: var(--primary); color: var(--primary); }
 
-.search-bar {
-  position: relative; max-width: 380px; width: 100%;
-}
+.search-bar { position: relative; max-width: 380px; width: 100%; }
 .search-bar input {
   width: 100%; padding: 9px 14px 9px 36px; border-radius: 12px; border: 1.5px solid var(--line);
   background: var(--surface-2); color: var(--ink); font-size: 13.5px; font-weight: 600; outline: none;
@@ -423,7 +425,7 @@ tr:hover td { background: var(--surface-2); }
 .toast {
   position: fixed; bottom: 22px; right: 22px; z-index: 200; background: #0f172a; color: #fff;
   padding: 12px 18px; border-radius: 13px; font-size: 13.5px; font-weight: 800;
-  box-shadow: 0 12px 30px rgba(0,0,0,0.28); display: none; max-width: 380px;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.28); display: none; max-width: 400px; line-height: 1.45;
 }
 .toast.show { display: block; animation: fadeIn .2s ease; }
 .toast.ok { background: #047857; }
@@ -476,7 +478,7 @@ tr:hover td { background: var(--surface-2); }
     <div class="login-header">
       <div class="school-crest">🏫</div>
       <h1>LMS SD Negeri 1 Sukahaji</h1>
-      <p>Portal Pembelajaran, Asesmen Sumatif &amp; Analitik Digital V5.0</p>
+      <p>Portal Pembelajaran, Asesmen Sumatif &amp; Analitik Digital V5.1</p>
       <div class="sec-badge">🔒 Terintegrasi SSO Database Sekolah</div>
     </div>
 
@@ -517,7 +519,7 @@ tr:hover td { background: var(--surface-2); }
       <div class="brand-logo">📚</div>
       <div class="brand-meta">
         <h2>LMS SDN 1 Sukahaji</h2>
-        <span>Ekosistem Digital V5.0</span>
+        <span>Ekosistem Digital V5.1</span>
       </div>
     </div>
 
@@ -559,7 +561,7 @@ tr:hover td { background: var(--surface-2); }
       <section class="view-section active" id="view-dashboard">
         <div class="hero-banner">
           <div>
-            <h1 id="welcomeTitle">Selamat Datang di LMS V5.0!</h1>
+            <h1 id="welcomeTitle">Selamat Datang di LMS V5.1!</h1>
             <p id="welcomeDesc">Memuat ruang belajar digital Anda...</p>
           </div>
           <div class="hero-actions" id="heroQuickActions"></div>
@@ -578,7 +580,7 @@ tr:hover td { background: var(--surface-2); }
           </div>
         </div>
 
-        <!-- Ringkasan Cepat (Antrean Terbaru untuk Guru / Misi Aktif untuk Siswa) -->
+        <!-- Ringkasan Cepat -->
         <div class="panel-box" id="dashboardRecentPanel">
           <div class="panel-head">
             <h3 id="recentPanelTitle">⚡ Aktivitas &amp; Tugas Terbaru</h3>
@@ -687,7 +689,7 @@ tr:hover td { background: var(--surface-2); }
         </div>
 
         <div id="analyticsLoader" style="display:none; padding:28px; text-align:center; font-weight:800; color:var(--primary);">
-          ⏳ Memuat data analitik `Item Scores JSON` &amp; `Rekap TP JSON` dari server...
+          ⏳ Memuat data analitik Item Scores JSON &amp; Rekap TP JSON dari server...
         </div>
 
         <div id="analyticsContent">
@@ -826,8 +828,9 @@ tr:hover td { background: var(--surface-2); }
         </div>
       </div>
       <div class="form-group">
-        <label>Kode / ID LKPD (Wajib sama dengan <code>LKPD_ID</code> di file HTML)</label>
+        <label>Kode / ID LKPD (Wajib unik &amp; sama dengan <code>LKPD_ID</code> di file HTML)</label>
         <input type="text" class="form-control" id="lkpdId" placeholder="Contoh: 3.5_Teks_Deskripsi_Rute_Sekolah" required>
+        <small class="field-hint" id="lkpdIdHint"></small>
       </div>
       <div class="form-group">
         <label>Judul Materi / LKPD</label>
@@ -870,8 +873,9 @@ tr:hover td { background: var(--surface-2); }
       </div>
       <div class="form-row-2">
         <div class="form-group">
-          <label>Kode Paket (<code>SUMATIF_ID</code>)</label>
-          <input type="text" class="form-control" id="sumId" placeholder="Contoh: SAS-PendidikanPancasila-kls4" required>
+          <label>Kode Paket Unik (<code>SUMATIF_ID</code>)</label>
+          <input type="text" class="form-control" id="sumId" placeholder="Contoh: SAS-BahasaIndonesia-kls4" required>
+          <small class="field-hint" id="sumIdHint"></small>
         </div>
         <div class="form-group">
           <label>KKTP (Nilai Minimal Tuntas)</label>
@@ -880,7 +884,7 @@ tr:hover td { background: var(--surface-2); }
       </div>
       <div class="form-group">
         <label>Judul Asesmen Sumatif</label>
-        <input type="text" class="form-control" id="sumTitle" placeholder="Contoh: Sumatif Akhir Semester (SAS) Pendidikan Pancasila" required>
+        <input type="text" class="form-control" id="sumTitle" placeholder="Contoh: Sumatif Akhir Semester (SAS) Bahasa Indonesia" required>
       </div>
       <div class="form-group">
         <label>URL File HTML Sumatif V4.3 (GitHub Pages)</label>
@@ -888,7 +892,7 @@ tr:hover td { background: var(--surface-2); }
       </div>
       <div class="form-group">
         <label>Keterangan / Cakupan Bab</label>
-        <textarea class="form-control" id="sumDesc" rows="2" placeholder="Contoh: Mencakup TP1–TP4 Bab 1 & Bab 2 (40 soal)." required></textarea>
+        <textarea class="form-control" id="sumDesc" rows="2" placeholder="Contoh: Mencakup TP1–TP4 Bab 1 s.d. Bab 4 (40 soal)." required></textarea>
       </div>
       <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:18px;">
         <button type="button" class="btn btn-soft" onclick="closeModal('sumatifModal')">Batal</button>
@@ -909,7 +913,7 @@ tr:hover td { background: var(--surface-2); }
       <input type="hidden" id="subEditId">
       <div class="form-row-2">
         <div class="form-group">
-          <label>Nama Mata Pelajaran (Utuh, tanpa singkatan kecuali standar)</label>
+          <label>Nama Mata Pelajaran</label>
           <input type="text" class="form-control" id="subName" placeholder="Contoh: Koding / PAI / PJOK" required>
         </div>
         <div class="form-group">
@@ -982,7 +986,7 @@ tr:hover td { background: var(--surface-2); }
 
 <script>
 // =========================================================================
-// KONFIGURASI UTAMA PORTAL LMS V5.0 — SDN 1 SUKAHAJI
+// KONFIGURASI UTAMA PORTAL LMS V5.1 — SDN 1 SUKAHAJI
 // =========================================================================
 const ENDPOINT      = 'https://script.google.com/macros/s/AKfycby5rj16xD-15Q1s0UxtK-h8AZEwbvAt5bsdGtsBuhkP-urB5SJzKlk8usPaNkdwcoqS/exec';
 const SIMS_AUTH_API = 'https://script.google.com/macros/s/AKfycbyfseRl94qmA0TaX1ODw3sr8Car6i0uf-3WEBKcJ8cDILdi459vW0CCqo28L3iGgHhVww/exec';
@@ -996,27 +1000,29 @@ let authToken   = null;
 let currentView = 'dashboard';
 let searchQuery = '';
 
-let permissions = { allowedClasses: [], allowedSubjects: [], isMapelTeacher: false, canManageCurriculum: false };
-let subjectsList = [];
+let permissions      = { allowedClasses: [], allowedSubjects: [], isMapelTeacher: false, canManageCurriculum: false };
+let subjectsList     = [];
 let allSubjectsAdmin = [];
-let katalogLKPD = [];
-let katalogSumatif = [];
-let rawLkpdSubs = [];
-let groupedLkpdSubs = [];
-let sumatifSubs = [];
+let katalogLKPD      = [];
+let katalogSumatif   = [];
+let lkpdUrlMap       = {};
+let sumatifUrlMap    = {};
+let rawLkpdSubs      = [];
+let groupedLkpdSubs  = [];
+let sumatifSubs      = [];
 
-let selLkpdSub = 'ALL';
+let selLkpdSub    = 'ALL';
 let selSumatifSub = 'ALL';
-let activeMonTab = 'sumatif';
-let activeAnTab = 'tp';
+let activeMonTab  = 'sumatif';
+let activeAnTab   = 'tp';
 
-// Cache analitik & rapor siswa agar pindah tab instan
-let analyticsCache = {};
-let activeAnalyticsRows = [];
-let activeAnalyticsKktp = 75;
-let computedTpMatrix = null;
+// Cache analitik & rapor siswa agar perpindahan tab cepat
+let analyticsCache       = {};
+let activeAnalyticsRows  = [];
+let activeAnalyticsKktp  = 75;
+let computedTpMatrix     = null;
 let computedItemAnalysis = [];
-let studentHistoryCache = null;
+let studentHistoryCache  = null;
 
 // =========================================================================
 // UTILITAS UMUM
@@ -1027,12 +1033,42 @@ function escHtml(str) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function escJs(str) {
+  return escHtml(
+    String(str === undefined || str === null ? '' : str)
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\r?\n/g, ' ')
+  );
+}
+
+function appendQueryParams(baseUrl, paramsObj) {
+  const clean = String(baseUrl || '').trim();
+  const sep = clean.includes('?') ? '&' : '?';
+  const qs = Object.keys(paramsObj)
+    .map(k => `${encodeURIComponent(k)}=${encodeURIComponent(paramsObj[k])}`)
+    .join('&');
+  return clean + sep + qs;
+}
+
+function resolveLkpdUrl(lkpdId) {
+  const key = String(lkpdId || '').trim().toLowerCase();
+  const found = katalogLKPD.find(k => String(k.lkpdId || '').trim().toLowerCase() === key);
+  return (found && found.url) ? found.url : (lkpdUrlMap[key] || '');
+}
+
+function resolveSumatifUrl(sumatifId) {
+  const key = String(sumatifId || '').trim().toLowerCase();
+  const found = katalogSumatif.find(s => String(s.sumatifId || '').trim().toLowerCase() === key);
+  return (found && found.url) ? found.url : (sumatifUrlMap[key] || '');
+}
+
 function showToast(msg, type = 'ok') {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.className = 'toast show ' + type;
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+  window._toastTimer = setTimeout(() => el.classList.remove('show'), 4200);
 }
 
 function openModal(id) { document.getElementById(id).classList.add('show'); }
@@ -1224,9 +1260,11 @@ function logoutLMS() {
   localStorage.removeItem('sdn1_sso_user');
   localStorage.removeItem('sdn1_sso_token');
   localStorage.removeItem('userSession');
-  currentUser = null;
-  authToken   = null;
-  analyticsCache = {};
+  currentUser         = null;
+  authToken           = null;
+  lkpdUrlMap          = {};
+  sumatifUrlMap       = {};
+  analyticsCache      = {};
   studentHistoryCache = null;
   document.getElementById('portalApp').classList.remove('active');
   document.getElementById('loginView').style.display = 'flex';
@@ -1303,13 +1341,13 @@ function buildSidebarNav() {
 }
 
 function setupRoleHero() {
-  const role = currentUser.role;
+  const role  = currentUser.role;
   const title = document.getElementById('welcomeTitle');
   const desc  = document.getElementById('welcomeDesc');
   const act   = document.getElementById('heroQuickActions');
 
-  document.getElementById('btnAddLkpd').style.display    = canEditCatalog() ? 'inline-flex' : 'none';
-  document.getElementById('btnAddSumatif').style.display = canEditCatalog() ? 'inline-flex' : 'none';
+  document.getElementById('btnAddLkpd').style.display        = canEditCatalog() ? 'inline-flex' : 'none';
+  document.getElementById('btnAddSumatif').style.display     = canEditCatalog() ? 'inline-flex' : 'none';
   document.getElementById('execOverviewPanel').style.display = (role === 'Admin' || role === 'Kepala Sekolah') ? 'block' : 'none';
 
   if (role === 'Siswa') {
@@ -1380,6 +1418,8 @@ async function refreshPortalData(notify = false) {
     allSubjectsAdmin = result.allSubjects || subjectsList;
     katalogLKPD      = result.katalogLKPD || result.katalog || [];
     katalogSumatif   = result.katalogSumatif || [];
+    lkpdUrlMap       = result.lkpdUrlMap || {};
+    sumatifUrlMap    = result.sumatifUrlMap || {};
     rawLkpdSubs      = result.lkpdSubmissions || result.submissions || [];
     sumatifSubs      = (result.sumatifSubmissions || []).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 
@@ -1426,21 +1466,27 @@ function populateAllFilters() {
 
   ['lkpdClassFilter', 'sumatifClassFilter', 'monClassFilter', 'anClassSel'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.innerHTML = classOptions;
+    if (!el) return;
+    const prev = el.value;
+    el.innerHTML = classOptions;
+    if (prev && [...el.options].some(o => o.value === prev)) el.value = prev;
   });
 
   const subOptions = `<option value="ALL">Semua Mata Pelajaran</option>` +
     subjectsList.map(s => `<option value="${escHtml(s.name)}">${escHtml(s.icon)} ${escHtml(s.name)}</option>`).join('');
   const monSubEl = document.getElementById('monSubjectFilter');
-  if (monSubEl) monSubEl.innerHTML = subOptions;
+  if (monSubEl) {
+    const prevSub = monSubEl.value;
+    monSubEl.innerHTML = subOptions;
+    if (prevSub && [...monSubEl.options].some(o => o.value === prevSub)) monSubEl.value = prevSub;
+  }
 
-  // Pills Mata Pelajaran untuk LKPD & Sumatif
   const renderPills = (targetId, activeVal, fnName) => {
     const box = document.getElementById(targetId);
     if (!box) return;
     const allBtn = `<button class="sub-pill ${activeVal === 'ALL' ? 'active' : ''}" onclick="${fnName}('ALL')">🌈 Semua Mapel</button>`;
     const items = subjectsList.map(s => `
-      <button class="sub-pill ${activeVal === s.name ? 'active' : ''}" onclick="${fnName}('${escHtml(s.name)}')">
+      <button class="sub-pill ${activeVal === s.name ? 'active' : ''}" onclick="${fnName}('${escJs(s.name)}')">
         ${escHtml(s.icon)} ${escHtml(s.name)}
       </button>
     `).join('');
@@ -1449,11 +1495,10 @@ function populateAllFilters() {
   renderPills('lkpdSubjectPills', selLkpdSub, 'selectLkpdSubject');
   renderPills('sumatifSubjectPills', selSumatifSub, 'selectSumatifSubject');
 
-  // Pending badge di sidebar
-  const pendingLkpd = groupedLkpdSubs.filter(g => g.status !== 'Sudah Dinilai').length;
-  const pendingSum  = sumatifSubs.filter(s => s.status !== 'Sudah Dinilai').length;
+  const pendingLkpd  = groupedLkpdSubs.filter(g => g.status !== 'Sudah Dinilai').length;
+  const pendingSum   = sumatifSubs.filter(s => s.status !== 'Sudah Dinilai').length;
   const totalPending = pendingLkpd + pendingSum;
-  const navBadge = document.getElementById('navPendingBadge');
+  const navBadge     = document.getElementById('navPendingBadge');
   if (navBadge) {
     navBadge.style.display = totalPending > 0 ? 'inline-block' : 'none';
     navBadge.textContent = totalPending;
@@ -1464,16 +1509,16 @@ function populateAllFilters() {
 // 3. RENDER DASBOR UTAMA
 // =========================================================================
 function renderDashboard() {
-  const kpi = document.getElementById('dashboardKpiGrid');
+  const kpi         = document.getElementById('dashboardKpiGrid');
   const recentTitle = document.getElementById('recentPanelTitle');
   const recentAct   = document.getElementById('recentPanelAction');
   const recentBody  = document.getElementById('recentPanelBody');
 
   if (currentUser.role === 'Siswa') {
-    const myLkpdDone = rawLkpdSubs.length;
-    const mySumDone  = sumatifSubs.length;
+    const myLkpdDone  = rawLkpdSubs.length;
+    const mySumDone   = sumatifSubs.length;
     const mySumGraded = sumatifSubs.filter(s => s.status === 'Sudah Dinilai');
-    const avgScore = mySumGraded.length
+    const avgScore    = mySumGraded.length
       ? Math.round(mySumGraded.reduce((a, b) => a + parseNumericScore(b.finalScore), 0) / mySumGraded.length)
       : 0;
 
@@ -1496,10 +1541,10 @@ function renderDashboard() {
     recentAct.innerHTML = `<button class="btn btn-soft btn-sm" onclick="switchView('sumatif')">Lihat Semua Sumatif</button>`;
 
     const pendingMissions = [
-      ...katalogSumatif.filter(s => !sumatifSubs.some(x => x.sumatifId === s.sumatifId)).map(s => ({
+      ...katalogSumatif.filter(s => !sumatifSubs.some(x => String(x.sumatifId).trim().toLowerCase() === s.sumatifId.toLowerCase())).map(s => ({
         kind: 'Sumatif', subject: s.subject, title: s.title, url: s.url, badge: '🎯 Asesmen Sumatif'
       })),
-      ...katalogLKPD.filter(k => !rawLkpdSubs.some(x => x.lkpdId === k.lkpdId)).map(k => ({
+      ...katalogLKPD.filter(k => !rawLkpdSubs.some(x => String(x.lkpdId).trim().toLowerCase() === k.lkpdId.toLowerCase())).map(k => ({
         kind: 'LKPD', subject: k.subject, title: k.title, url: k.url, badge: '📝 LKPD'
       }))
     ].slice(0, 6);
@@ -1556,12 +1601,12 @@ function renderDashboard() {
       ...sumatifSubs.filter(s => s.status !== 'Sudah Dinilai').slice(0, 5).map(s => ({
         time: s.timestamp, type: 'Sumatif', who: `${s.nama} (${s.kelas || '-'})`,
         title: `${s.subject} — ${s.examTitle}`,
-        onClick: `openSumatifReview('${escHtml(s.sumatifId)}','${escHtml(s.submissionId)}')`
+        onClick: `openSumatifReview('${escJs(s.sumatifId)}','${escJs(s.submissionId)}')`
       })),
       ...groupedLkpdSubs.filter(g => g.status !== 'Sudah Dinilai').slice(0, 5).map(g => ({
         time: g.timestamp, type: 'LKPD', who: `${g.members.length} Siswa (${g.members[0]}...)`,
         title: `${g.subject} — ${g.lkpdId}`,
-        onClick: `openLkpdReview('${escHtml(g.lkpdId)}','${escHtml(g.submissionId)}')`
+        onClick: `openLkpdReview('${escJs(g.lkpdId)}','${escJs(g.submissionId)}')`
       }))
     ].sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, 6);
 
@@ -1586,11 +1631,11 @@ function renderExecutiveOverview() {
   const box = document.getElementById('execSubjectBars');
   const activeSubs = allSubjectsAdmin.filter(s => s.status !== 'Nonaktif');
   box.innerHTML = activeSubs.map(s => {
-    const cLkpd = katalogLKPD.filter(k => k.subject.toLowerCase() === s.name.toLowerCase()).length;
-    const cSum  = katalogSumatif.filter(k => k.subject.toLowerCase() === s.name.toLowerCase()).length;
-    const sSubs = sumatifSubs.filter(x => x.subject.toLowerCase() === s.name.toLowerCase());
+    const cLkpd  = katalogLKPD.filter(k => k.subject.toLowerCase() === s.name.toLowerCase()).length;
+    const cSum   = katalogSumatif.filter(k => k.subject.toLowerCase() === s.name.toLowerCase()).length;
+    const sSubs  = sumatifSubs.filter(x => x.subject.toLowerCase() === s.name.toLowerCase());
     const tuntas = sSubs.filter(x => x.statusKktp === 'Tuntas').length;
-    const pct = sSubs.length ? Math.round((tuntas / sSubs.length) * 100) : Math.min(100, (cLkpd + cSum) * 20);
+    const pct    = sSubs.length ? Math.round((tuntas / sSubs.length) * 100) : Math.min(100, (cLkpd + cSum) * 20);
     return `
       <div class="bar-row">
         <div class="bar-label">
@@ -1604,7 +1649,7 @@ function renderExecutiveOverview() {
 }
 
 // =========================================================================
-// 4. KATALOG LKPD (FORMATIF V4.2 — FULL CRUD)
+// 4. KATALOG LKPD (FORMATIF V4.2 — FULL CRUD ANTI-OVERWRITE)
 // =========================================================================
 function selectLkpdSubject(sub) {
   selLkpdSub = sub;
@@ -1613,7 +1658,7 @@ function selectLkpdSubject(sub) {
 }
 
 function renderLkpdCatalog() {
-  const grid = document.getElementById('lkpdCardsGrid');
+  const grid    = document.getElementById('lkpdCardsGrid');
   const clsFilt = document.getElementById('lkpdClassFilter')?.value || 'ALL';
 
   const filtered = katalogLKPD.filter(k => {
@@ -1630,16 +1675,20 @@ function renderLkpdCatalog() {
 
   grid.innerHTML = filtered.map(item => {
     const sm = getSubjectMeta(item.subject);
+    const idLow = item.lkpdId.toLowerCase();
+
     if (currentUser.role === 'Siswa') {
-      const mySub = rawLkpdSubs.find(s => s.lkpdId === item.lkpdId);
+      const mySub = rawLkpdSubs.find(s => String(s.lkpdId || '').trim().toLowerCase() === idLow);
       let badge = `<span class="badge-st st-wait">🎯 Tugas Baru</span>`;
       let act   = `<a href="${escHtml(item.url)}" target="_blank" class="btn btn-primary" style="flex:1">🚀 Kerjakan Misi</a>`;
       if (mySub && mySub.status === 'Sudah Dinilai') {
+        const viewUrl = appendQueryParams(item.url, { view: 'siswa', submissionId: mySub.submissionId });
         badge = `<span class="badge-st st-done">⭐ Nilai: ${escHtml(mySub.grade)}</span>`;
-        act   = `<a href="${escHtml(item.url)}?view=siswa&submissionId=${encodeURIComponent(mySub.submissionId)}" target="_blank" class="btn btn-emerald" style="flex:1">🔍 Lihat Nilai &amp; Catatan</a>`;
+        act   = `<a href="${escHtml(viewUrl)}" target="_blank" class="btn btn-emerald" style="flex:1">🔍 Lihat Nilai &amp; Catatan</a>`;
       } else if (mySub) {
+        const viewUrl = appendQueryParams(item.url, { view: 'siswa', submissionId: mySub.submissionId });
         badge = `<span class="badge-st st-info">⏳ Menunggu Dinilai</span>`;
-        act   = `<a href="${escHtml(item.url)}?view=siswa&submissionId=${encodeURIComponent(mySub.submissionId)}" target="_blank" class="btn btn-soft" style="flex:1">📄 Lihat Jawaban</a>`;
+        act   = `<a href="${escHtml(viewUrl)}" target="_blank" class="btn btn-soft" style="flex:1">📄 Lihat Jawaban</a>`;
       }
       return `
         <div class="item-card">
@@ -1659,10 +1708,10 @@ function renderLkpdCatalog() {
       `;
     }
 
-    const cntGroup = groupedLkpdSubs.filter(g => g.lkpdId === item.lkpdId).length;
+    const cntGroup = groupedLkpdSubs.filter(g => String(g.lkpdId || '').trim().toLowerCase() === idLow).length;
     const crudBtns = canEditCatalog() ? `
-      <button class="btn btn-soft btn-sm" onclick="openLkpdModal('${escHtml(item.lkpdId)}')" title="Edit LKPD">✏️ Edit</button>
-      <button class="btn btn-rose btn-sm" onclick="confirmDeleteLkpd('${escHtml(item.lkpdId)}','${escHtml(item.title)}')" title="Hapus LKPD">🗑️</button>
+      <button class="btn btn-soft btn-sm" onclick="openLkpdModal('${escJs(item.lkpdId)}')" title="Edit LKPD">✏️ Edit</button>
+      <button class="btn btn-rose btn-sm" onclick="confirmDeleteLkpd('${escJs(item.lkpdId)}','${escJs(item.title)}')" title="Hapus LKPD">🗑️</button>
     ` : '';
 
     return `
@@ -1679,7 +1728,7 @@ function renderLkpdCatalog() {
           <div class="card-meta"><span>👥 ${cntGroup} Kelompok Mengirim</span><span>👨‍🏫 ${escHtml(item.teacher)}</span></div>
           <div class="card-actions">
             <a href="${escHtml(item.url)}" target="_blank" class="btn btn-soft btn-sm" style="flex:1">🔗 Buka</a>
-            <button class="btn btn-primary btn-sm" style="flex:1" onclick="jumpToMonitoring('lkpd','${escHtml(item.subject)}')">📋 Kiriman</button>
+            <button class="btn btn-primary btn-sm" style="flex:1" onclick="jumpToMonitoring('lkpd','${escJs(item.subject)}')">📋 Kiriman</button>
             ${crudBtns}
           </div>
         </div>
@@ -1690,27 +1739,33 @@ function renderLkpdCatalog() {
 
 function syncSubjectSelectByClass(classSelId, subSelId, preselectSubject = '') {
   const chosenClass = document.getElementById(classSelId).value;
-  const subSel = document.getElementById(subSelId);
-  const eligible = subjectsList.filter(s => !chosenClass || s.kelasList.includes(chosenClass));
-  subSel.innerHTML = eligible.map(s => `<option value="${escHtml(s.name)}">${escHtml(s.icon)} ${escHtml(s.name)}</option>`).join('');
-  if (preselectSubject && eligible.some(s => s.name === preselectSubject)) {
-    subSel.value = preselectSubject;
+  const subSel      = document.getElementById(subSelId);
+  const eligible    = subjectsList.filter(s => !chosenClass || s.kelasList.includes(chosenClass));
+  subSel.innerHTML  = eligible.map(s => `<option value="${escHtml(s.name)}">${escHtml(s.icon)} ${escHtml(s.name)}</option>`).join('');
+  if (preselectSubject && eligible.some(s => s.name.toLowerCase() === preselectSubject.toLowerCase())) {
+    const exact = eligible.find(s => s.name.toLowerCase() === preselectSubject.toLowerCase());
+    subSel.value = exact.name;
   }
 }
 
 function openLkpdModal(editId = '') {
   const classes = permissions.allowedClasses || ['Kelas 4'];
-  const clsSel = document.getElementById('lkpdKelas');
+  const clsSel  = document.getElementById('lkpdKelas');
+  const idInput = document.getElementById('lkpdId');
+  const idHint  = document.getElementById('lkpdIdHint');
   clsSel.innerHTML = classes.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
 
   if (editId) {
-    const item = katalogLKPD.find(k => k.lkpdId === editId);
+    const item = katalogLKPD.find(k => k.lkpdId.toLowerCase() === String(editId).toLowerCase());
     if (!item) return;
+    const hasSubs = groupedLkpdSubs.some(g => String(g.lkpdId || '').trim().toLowerCase() === item.lkpdId.toLowerCase());
     document.getElementById('lkpdModalTitle').textContent = '✏️ Edit Katalog LKPD';
     document.getElementById('lkpdOldId').value = item.lkpdId;
     clsSel.value = classes.includes(item.kelas) ? item.kelas : classes[0];
     syncSubjectSelectByClass('lkpdKelas', 'lkpdSubject', item.subject);
-    document.getElementById('lkpdId').value    = item.lkpdId;
+    idInput.value    = item.lkpdId;
+    idInput.readOnly = hasSubs;
+    idHint.textContent = hasSubs ? '🔒 Kode LKPD dikunci karena sudah ada kiriman siswa agar tautan koreksi tetap aman.' : '';
     document.getElementById('lkpdTitle').value = item.title;
     document.getElementById('lkpdUrl').value   = item.url;
     document.getElementById('lkpdDesc').value  = item.description;
@@ -1718,7 +1773,9 @@ function openLkpdModal(editId = '') {
     document.getElementById('lkpdModalTitle').textContent = '📤 Tambah LKPD Baru';
     document.getElementById('lkpdOldId').value = '';
     syncSubjectSelectByClass('lkpdKelas', 'lkpdSubject');
-    document.getElementById('lkpdId').value    = '';
+    idInput.value    = '';
+    idInput.readOnly = false;
+    idHint.textContent = 'Pastikan Kode LKPD unik dan belum dipakai oleh LKPD lain.';
     document.getElementById('lkpdTitle').value = '';
     document.getElementById('lkpdUrl').value   = '';
     document.getElementById('lkpdDesc').value  = '';
@@ -1728,8 +1785,14 @@ function openLkpdModal(editId = '') {
 
 async function submitLkpdForm(e) {
   e.preventDefault();
-  const btn = document.getElementById('btnSaveLkpd');
+  const btn   = document.getElementById('btnSaveLkpd');
   const oldId = document.getElementById('lkpdOldId').value.trim();
+  const newId = document.getElementById('lkpdId').value.trim();
+
+  if (!oldId && katalogLKPD.some(k => k.lkpdId.toLowerCase() === newId.toLowerCase())) {
+    return showToast(`❌ Kode LKPD "${newId}" sudah terdaftar! Gunakan kode unik lain atau klik Edit pada kartu yang ada.`, 'err');
+  }
+
   btn.disabled = true; btn.textContent = '⏳ Menyimpan...';
 
   const payload = {
@@ -1738,7 +1801,7 @@ async function submitLkpdForm(e) {
     oldLkpdId: oldId,
     kelas: document.getElementById('lkpdKelas').value,
     subject: document.getElementById('lkpdSubject').value,
-    lkpdId: document.getElementById('lkpdId').value.trim(),
+    lkpdId: newId,
     title: document.getElementById('lkpdTitle').value.trim(),
     url: document.getElementById('lkpdUrl').value.trim(),
     description: document.getElementById('lkpdDesc').value.trim()
@@ -1767,8 +1830,8 @@ async function submitLkpdForm(e) {
 
 function confirmDeleteLkpd(lkpdId, title) {
   askConfirm(
-    'Hapus LKPD dari Katalog?',
-    `LKPD "${title}" (${lkpdId}) akan dihapus dari daftar aktif. Riwayat nilai siswa yang sudah terekam tetap aman di database.`,
+    'Arsipkan LKPD dari Katalog?',
+    `LKPD "${title}" (${lkpdId}) akan disembunyikan dari daftar aktif. Riwayat nilai siswa dan tautan koreksi tetap aman di database.`,
     async () => {
       const res = await fetch(ENDPOINT, {
         method: 'POST',
@@ -1787,7 +1850,7 @@ function confirmDeleteLkpd(lkpdId, title) {
 }
 
 // =========================================================================
-// 5. KATALOG ASESMEN SUMATIF (V4.3 — FULL CRUD)
+// 5. KATALOG ASESMEN SUMATIF (V4.3 — FULL CRUD ANTI-OVERWRITE)
 // =========================================================================
 function selectSumatifSubject(sub) {
   selSumatifSub = sub;
@@ -1796,7 +1859,7 @@ function selectSumatifSubject(sub) {
 }
 
 function renderSumatifCatalog() {
-  const grid = document.getElementById('sumatifCardsGrid');
+  const grid    = document.getElementById('sumatifCardsGrid');
   const clsFilt = document.getElementById('sumatifClassFilter')?.value || 'ALL';
 
   const filtered = katalogSumatif.filter(s => {
@@ -1812,18 +1875,22 @@ function renderSumatifCatalog() {
   }
 
   grid.innerHTML = filtered.map(item => {
-    const sm = getSubjectMeta(item.subject);
+    const sm    = getSubjectMeta(item.subject);
+    const idLow = item.sumatifId.toLowerCase();
+
     if (currentUser.role === 'Siswa') {
-      const mySub = sumatifSubs.find(x => x.sumatifId === item.sumatifId);
+      const mySub = sumatifSubs.find(x => String(x.sumatifId || '').trim().toLowerCase() === idLow);
       let badge = `<span class="badge-st st-wait">📝 Belum Dikerjakan</span>`;
       let act   = `<a href="${escHtml(item.url)}" target="_blank" class="btn btn-emerald" style="flex:1">🚀 Mulai Asesmen</a>`;
       if (mySub && mySub.status === 'Sudah Dinilai') {
-        const isPass = mySub.statusKktp === 'Tuntas';
+        const isPass  = mySub.statusKktp === 'Tuntas';
+        const viewUrl = appendQueryParams(item.url, { view: 'siswa', submissionId: mySub.submissionId });
         badge = `<span class="badge-st ${isPass ? 'st-done' : 'st-bad'}">Nilai: ${escHtml(mySub.finalScore)} (${escHtml(mySub.statusKktp)})</span>`;
-        act   = `<a href="${escHtml(item.url)}?view=siswa&submissionId=${encodeURIComponent(mySub.submissionId)}" target="_blank" class="btn btn-primary" style="flex:1">📊 Lihat Grafik TP &amp; Pembahasan</a>`;
+        act   = `<a href="${escHtml(viewUrl)}" target="_blank" class="btn btn-primary" style="flex:1">📊 Lihat Grafik TP &amp; Pembahasan</a>`;
       } else if (mySub) {
+        const viewUrl = appendQueryParams(item.url, { view: 'siswa', submissionId: mySub.submissionId });
         badge = `<span class="badge-st st-info">⏳ Menunggu Validasi Guru</span>`;
-        act   = `<a href="${escHtml(item.url)}?view=siswa&submissionId=${encodeURIComponent(mySub.submissionId)}" target="_blank" class="btn btn-soft" style="flex:1">📄 Lihat Hasil Sementara</a>`;
+        act   = `<a href="${escHtml(viewUrl)}" target="_blank" class="btn btn-soft" style="flex:1">📄 Lihat Hasil Sementara</a>`;
       }
       return `
         <div class="item-card">
@@ -1843,10 +1910,10 @@ function renderSumatifCatalog() {
       `;
     }
 
-    const cntSub = sumatifSubs.filter(x => x.sumatifId === item.sumatifId).length;
+    const cntSub = sumatifSubs.filter(x => String(x.sumatifId || '').trim().toLowerCase() === idLow).length;
     const crudBtns = canEditCatalog() ? `
-      <button class="btn btn-soft btn-sm" onclick="openSumatifModal('${escHtml(item.sumatifId)}')" title="Edit Sumatif">✏️ Edit</button>
-      <button class="btn btn-rose btn-sm" onclick="confirmDeleteSumatif('${escHtml(item.sumatifId)}','${escHtml(item.title)}')" title="Hapus Sumatif">🗑️</button>
+      <button class="btn btn-soft btn-sm" onclick="openSumatifModal('${escJs(item.sumatifId)}')" title="Edit Sumatif">✏️ Edit</button>
+      <button class="btn btn-rose btn-sm" onclick="confirmDeleteSumatif('${escJs(item.sumatifId)}','${escJs(item.title)}')" title="Arsipkan Sumatif">🗑️</button>
     ` : '';
 
     return `
@@ -1863,7 +1930,7 @@ function renderSumatifCatalog() {
           <div class="card-meta"><span>👨‍🎓 ${cntSub} Siswa Mengerjakan</span><span>🔑 ${escHtml(item.sumatifId)}</span></div>
           <div class="card-actions">
             <a href="${escHtml(item.url)}" target="_blank" class="btn btn-soft btn-sm">🔗 Buka</a>
-            <button class="btn btn-emerald btn-sm" style="flex:1" onclick="jumpToAnalytics('${escHtml(item.subject)}','${escHtml(item.sumatifId)}')">📈 Analitik</button>
+            <button class="btn btn-emerald btn-sm" style="flex:1" onclick="jumpToAnalytics('${escJs(item.subject)}','${escJs(item.sumatifId)}')">📈 Analitik</button>
             ${crudBtns}
           </div>
         </div>
@@ -1874,17 +1941,22 @@ function renderSumatifCatalog() {
 
 function openSumatifModal(editId = '') {
   const classes = permissions.allowedClasses || ['Kelas 4'];
-  const clsSel = document.getElementById('sumKelas');
+  const clsSel  = document.getElementById('sumKelas');
+  const idInput = document.getElementById('sumId');
+  const idHint  = document.getElementById('sumIdHint');
   clsSel.innerHTML = classes.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
 
   if (editId) {
-    const item = katalogSumatif.find(s => s.sumatifId === editId);
+    const item = katalogSumatif.find(s => s.sumatifId.toLowerCase() === String(editId).toLowerCase());
     if (!item) return;
+    const hasSubs = sumatifSubs.some(x => String(x.sumatifId || '').trim().toLowerCase() === item.sumatifId.toLowerCase());
     document.getElementById('sumatifModalTitle').textContent = '✏️ Edit Paket Asesmen Sumatif';
     document.getElementById('sumOldId').value = item.sumatifId;
     clsSel.value = classes.includes(item.kelas) ? item.kelas : classes[0];
     syncSubjectSelectByClass('sumKelas', 'sumSubject', item.subject);
-    document.getElementById('sumId').value    = item.sumatifId;
+    idInput.value    = item.sumatifId;
+    idInput.readOnly = hasSubs;
+    idHint.textContent = hasSubs ? '🔒 Kode paket dikunci karena sudah ada kiriman siswa agar tautan koreksi tidak putus.' : '';
     document.getElementById('sumKktp').value  = item.kktp || 75;
     document.getElementById('sumTitle').value = item.title;
     document.getElementById('sumUrl').value   = item.url;
@@ -1893,7 +1965,9 @@ function openSumatifModal(editId = '') {
     document.getElementById('sumatifModalTitle').textContent = '🎯 Terbitkan Asesmen Sumatif Baru';
     document.getElementById('sumOldId').value = '';
     syncSubjectSelectByClass('sumKelas', 'sumSubject');
-    document.getElementById('sumId').value    = '';
+    idInput.value    = '';
+    idInput.readOnly = false;
+    idHint.textContent = 'Wajib unik per mapel & sama persis dengan SUMATIF_ID di file HTML.';
     document.getElementById('sumKktp').value  = 75;
     document.getElementById('sumTitle').value = '';
     document.getElementById('sumUrl').value   = '';
@@ -1904,8 +1978,15 @@ function openSumatifModal(editId = '') {
 
 async function submitSumatifForm(e) {
   e.preventDefault();
-  const btn = document.getElementById('btnSaveSumatif');
+  const btn   = document.getElementById('btnSaveSumatif');
   const oldId = document.getElementById('sumOldId').value.trim();
+  const newId = document.getElementById('sumId').value.trim();
+
+  // Proteksi anti-timpa di sisi klien sebelum kirim ke server
+  if (!oldId && katalogSumatif.some(s => s.sumatifId.toLowerCase() === newId.toLowerCase())) {
+    return showToast(`❌ Kode Paket "${newId}" sudah dipakai! Gunakan Kode Paket unik lain agar tidak menimpa sumatif yang sudah ada.`, 'err');
+  }
+
   btn.disabled = true; btn.textContent = '⏳ Menyimpan...';
 
   const payload = {
@@ -1914,7 +1995,7 @@ async function submitSumatifForm(e) {
     oldSumatifId: oldId,
     kelas: document.getElementById('sumKelas').value,
     subject: document.getElementById('sumSubject').value,
-    sumatifId: document.getElementById('sumId').value.trim(),
+    sumatifId: newId,
     kktp: Number(document.getElementById('sumKktp').value || 75),
     title: document.getElementById('sumTitle').value.trim(),
     url: document.getElementById('sumUrl').value.trim(),
@@ -1944,8 +2025,8 @@ async function submitSumatifForm(e) {
 
 function confirmDeleteSumatif(sumatifId, title) {
   askConfirm(
-    'Hapus Paket Sumatif?',
-    `Paket "${title}" (${sumatifId}) akan dihapus dari katalog aktif. Data nilai siswa dan analisis butir di spreadsheet tetap tersimpan aman.`,
+    'Arsipkan Paket Sumatif?',
+    `Paket "${title}" (${sumatifId}) akan diarsipkan dari katalog aktif. Data nilai siswa, analitik, dan tautan koreksi tetap aman.`,
     async () => {
       const res = await fetch(ENDPOINT, {
         method: 'POST',
@@ -1964,7 +2045,7 @@ function confirmDeleteSumatif(sumatifId, title) {
 }
 
 // =========================================================================
-// 6. MONITORING & KOREKSI TERPADU (LKPD + SUMATIF + DELETE KIRIMAN)
+// 6. MONITORING & KOREKSI TERPADU (TAHAN ARSIP & CASE-INSENSITIVE)
 // =========================================================================
 function jumpToMonitoring(tab, subject) {
   switchView('monitoring');
@@ -1988,7 +2069,7 @@ function renderMonitoringTables() {
 
   // A. Sumatif Submissions
   const listSum = sumatifSubs.filter(s => {
-    const pCls = clsF === 'ALL' || s.kelas === clsF;
+    const pCls = clsF === 'ALL' || !s.kelas || s.kelas === clsF;
     const pSub = subF === 'ALL' || s.subject.toLowerCase() === subF.toLowerCase();
     const pSt  = stF === 'ALL' || (stF === 'DONE' ? s.status === 'Sudah Dinilai' : s.status !== 'Sudah Dinilai');
     const pQ   = !searchQuery || (s.nama + ' ' + s.nisn + ' ' + s.examTitle + ' ' + s.sumatifId + ' ' + s.subject).toLowerCase().includes(searchQuery);
@@ -2001,11 +2082,11 @@ function renderMonitoringTables() {
     sumBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted);font-weight:700;">Belum ada kiriman asesmen sumatif sesuai filter.</td></tr>`;
   } else {
     sumBody.innerHTML = listSum.map(item => {
-      const isDone = item.status === 'Sudah Dinilai';
-      const isPass = item.statusKktp === 'Tuntas';
+      const isDone   = item.status === 'Sudah Dinilai';
+      const isPass   = item.statusKktp === 'Tuntas';
       const btnLabel = currentUser.role === 'Kepala Sekolah' ? '🔍 Supervisi' : (isDone ? '👁️ Arsip' : '📝 Koreksi');
-      const delBtn = canEditCatalog()
-        ? `<button class="btn btn-rose btn-sm" onclick="confirmDeleteSumatifSub('${escHtml(item.subject)}','${escHtml(item.submissionId)}','${escHtml(item.nama)}')" title="Hapus kiriman duplikat">🗑️</button>`
+      const delBtn   = canEditCatalog()
+        ? `<button class="btn btn-rose btn-sm" onclick="confirmDeleteSumatifSub('${escJs(item.subject)}','${escJs(item.submissionId)}','${escJs(item.nama)}')" title="Hapus kiriman duplikat">🗑️</button>`
         : '';
       return `
         <tr>
@@ -2016,7 +2097,7 @@ function renderMonitoringTables() {
           <td><span class="badge-st ${isDone ? 'st-done' : 'st-wait'}">${isDone ? '✅ Sudah Dinilai' : '⏳ ' + escHtml(item.status)}</span></td>
           <td>
             <div style="display:flex;gap:6px;">
-              <button class="btn btn-primary btn-sm" onclick="openSumatifReview('${escHtml(item.sumatifId)}','${escHtml(item.submissionId)}')">${btnLabel}</button>
+              <button class="btn btn-primary btn-sm" onclick="openSumatifReview('${escJs(item.sumatifId)}','${escJs(item.submissionId)}')">${btnLabel}</button>
               ${delBtn}
             </div>
           </td>
@@ -2040,10 +2121,10 @@ function renderMonitoringTables() {
     lkpdBody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--muted);font-weight:700;">Belum ada kiriman kelompok LKPD sesuai filter.</td></tr>`;
   } else {
     lkpdBody.innerHTML = listLkpd.map(item => {
-      const isDone = item.status === 'Sudah Dinilai';
+      const isDone   = item.status === 'Sudah Dinilai';
       const btnLabel = currentUser.role === 'Kepala Sekolah' ? '🔍 Supervisi' : (isDone ? '👁️ Arsip' : '📝 Beri Nilai');
-      const delBtn = canEditCatalog()
-        ? `<button class="btn btn-rose btn-sm" onclick="confirmDeleteLkpdSub('${escHtml(item.lkpdId)}','${escHtml(item.submissionId)}')" title="Hapus kiriman duplikat">🗑️</button>`
+      const delBtn   = canEditCatalog()
+        ? `<button class="btn btn-rose btn-sm" onclick="confirmDeleteLkpdSub('${escJs(item.lkpdId)}','${escJs(item.submissionId)}')" title="Hapus kiriman duplikat">🗑️</button>`
         : '';
       return `
         <tr>
@@ -2054,7 +2135,7 @@ function renderMonitoringTables() {
           <td><span class="badge-st ${isDone ? 'st-done' : 'st-wait'}">${isDone ? '✅ Sudah Dinilai (' + escHtml(item.grade) + ')' : '⏳ Menunggu Dinilai'}</span></td>
           <td>
             <div style="display:flex;gap:6px;">
-              <button class="btn btn-primary btn-sm" onclick="openLkpdReview('${escHtml(item.lkpdId)}','${escHtml(item.submissionId)}')">${btnLabel}</button>
+              <button class="btn btn-primary btn-sm" onclick="openLkpdReview('${escJs(item.lkpdId)}','${escJs(item.submissionId)}')">${btnLabel}</button>
               ${delBtn}
             </div>
           </td>
@@ -2065,17 +2146,17 @@ function renderMonitoringTables() {
 }
 
 function openLkpdReview(lkpdId, subId) {
-  const found = katalogLKPD.find(k => k.lkpdId === lkpdId);
-  if (!found || !found.url) return showToast(`⚠️ URL untuk LKPD "${lkpdId}" belum terdaftar di katalog.`, 'err');
+  const targetUrl = resolveLkpdUrl(lkpdId);
+  if (!targetUrl) return showToast(`⚠️ URL untuk LKPD "${lkpdId}" belum terdaftar di katalog.`, 'err');
   const viewRole = currentUser.role === 'Kepala Sekolah' ? 'siswa' : 'guru';
-  window.open(`${found.url}?view=${viewRole}&submissionId=${encodeURIComponent(subId)}`, '_blank');
+  window.open(appendQueryParams(targetUrl, { view: viewRole, submissionId: subId }), '_blank');
 }
 
 function openSumatifReview(sumatifId, subId) {
-  const found = katalogSumatif.find(s => s.sumatifId === sumatifId);
-  if (!found || !found.url) return showToast(`⚠️ URL paket Sumatif "${sumatifId}" belum didaftarkan di Katalog Sumatif.`, 'err');
+  const targetUrl = resolveSumatifUrl(sumatifId);
+  if (!targetUrl) return showToast(`⚠️ URL paket Sumatif "${sumatifId}" belum terdaftar di Katalog Sumatif.`, 'err');
   const viewRole = currentUser.role === 'Kepala Sekolah' ? 'siswa' : 'guru';
-  window.open(`${found.url}?view=${viewRole}&submissionId=${encodeURIComponent(subId)}`, '_blank');
+  window.open(appendQueryParams(targetUrl, { view: viewRole, submissionId: subId }), '_blank');
 }
 
 function confirmDeleteLkpdSub(lkpdId, submissionId) {
@@ -2121,8 +2202,9 @@ function confirmDeleteSumatifSub(subject, submissionId, nama) {
 function jumpToAnalytics(subject, sumatifId) {
   switchView('analytics');
   const subSel = document.getElementById('anSubjectSel');
-  if (subSel && [...subSel.options].some(o => o.value === subject)) {
-    subSel.value = subject;
+  if (subSel && [...subSel.options].some(o => o.value.toLowerCase() === subject.toLowerCase())) {
+    const exact = [...subSel.options].find(o => o.value.toLowerCase() === subject.toLowerCase());
+    subSel.value = exact.value;
     onAnalyticsSubjectChange(sumatifId);
   }
 }
@@ -2131,7 +2213,6 @@ function initAnalyticsView() {
   const subSel = document.getElementById('anSubjectSel');
   if (!subSel.options.length) {
     subSel.innerHTML = subjectsList.map(s => `<option value="${escHtml(s.name)}">${escHtml(s.icon)} ${escHtml(s.name)}</option>`).join('');
-    // Pilih mapel yang sudah punya kiriman sumatif jika ada
     const firstWithData = subjectsList.find(s => sumatifSubs.some(x => x.subject.toLowerCase() === s.name.toLowerCase()));
     if (firstWithData) subSel.value = firstWithData.name;
   }
@@ -2142,7 +2223,6 @@ function onAnalyticsSubjectChange(preselectPkg = '') {
   const subject = document.getElementById('anSubjectSel').value;
   const pkgSel  = document.getElementById('anPackageSel');
 
-  // Kumpulkan paket dari katalog dan dari kiriman aktual
   const pkgMap = {};
   katalogSumatif.filter(k => k.subject.toLowerCase() === subject.toLowerCase())
     .forEach(k => { pkgMap[k.sumatifId] = { title: k.title, kktp: k.kktp }; });
@@ -2154,7 +2234,10 @@ function onAnalyticsSubjectChange(preselectPkg = '') {
     pkgSel.innerHTML = `<option value="ALL">Semua Paket (${escHtml(subject)})</option>`;
   } else {
     pkgSel.innerHTML = keys.map(id => `<option value="${escHtml(id)}">${escHtml(pkgMap[id].title)} (${escHtml(id)})</option>`).join('');
-    if (preselectPkg && pkgMap[preselectPkg]) pkgSel.value = preselectPkg;
+    if (preselectPkg) {
+      const exactKey = keys.find(k => k.toLowerCase() === preselectPkg.toLowerCase());
+      if (exactKey) pkgSel.value = exactKey;
+    }
   }
   loadSumatifAnalyticsData(false);
 }
@@ -2173,7 +2256,7 @@ async function loadSumatifAnalyticsData(forceReload = false) {
   const kelas     = document.getElementById('anClassSel').value || 'ALL';
   if (!subject) return;
 
-  const pkgMeta = katalogSumatif.find(k => k.sumatifId === sumatifId);
+  const pkgMeta = katalogSumatif.find(k => k.sumatifId.toLowerCase() === String(sumatifId || '').toLowerCase());
   activeAnalyticsKktp = pkgMeta ? Number(pkgMeta.kktp || 75) : 75;
   document.getElementById('anKktpLegend').textContent = `Garis Ambang KKTP: ${activeAnalyticsKktp}%`;
 
@@ -2207,13 +2290,13 @@ async function loadSumatifAnalyticsData(forceReload = false) {
 }
 
 function renderFullAnalytics() {
-  const rows = activeAnalyticsRows;
+  const rows   = activeAnalyticsRows;
   const kpiBox = document.getElementById('analyticsKpiGrid');
 
   if (!rows.length) {
     kpiBox.innerHTML = `<div class="empty-state"><div class="em-icon">📊</div><h4>Belum Ada Data Submisi Sumatif</h4><p>Belum ada siswa yang mengerjakan paket asesmen ini pada filter kelas yang dipilih.</p></div>`;
     document.getElementById('anTpHighlights').innerHTML = '';
-    document.getElementById('anTpChartList').innerHTML = '<p style="color:var(--muted);font-weight:700;">Tidak ada data grafik TP.</p>';
+    document.getElementById('anTpChartList').innerHTML  = '<p style="color:var(--muted);font-weight:700;">Tidak ada data grafik TP.</p>';
     document.getElementById('anTpMatrixHead').innerHTML = '';
     document.getElementById('anTpMatrixBody').innerHTML = '';
     document.getElementById('anHardestItems').innerHTML = '';
@@ -2221,10 +2304,10 @@ function renderFullAnalytics() {
     return;
   }
 
-  const N = rows.length;
-  const avgScore = Math.round(rows.reduce((a, r) => a + Number(r.finalScore || 0), 0) / N);
+  const N         = rows.length;
+  const avgScore  = Math.round(rows.reduce((a, r) => a + Number(r.finalScore || 0), 0) / N);
   const tuntasCnt = rows.filter(r => Number(r.finalScore || 0) >= activeAnalyticsKktp).length;
-  const avgViol = (rows.reduce((a, r) => a + Number(r.violations || 0), 0) / N).toFixed(1);
+  const avgViol   = (rows.reduce((a, r) => a + Number(r.violations || 0), 0) / N).toFixed(1);
 
   kpiBox.innerHTML = `
     <div class="kpi-card" style="border-left-color:var(--primary)">
@@ -2254,7 +2337,7 @@ function parseTpSummarySafe(rawJson) {
     const obj = JSON.parse(rawJson || '{}');
     const out = {};
     Object.keys(obj).forEach(k => {
-      const it = obj[k] || {};
+      const it     = obj[k] || {};
       const earned = Number(it.earned || 0);
       const max    = Number(it.max || 0);
       const pct    = (it.pct !== undefined && it.pct !== null)
@@ -2285,21 +2368,20 @@ function computeAndRenderTpAnalytics(rows) {
 
   const tpCodes = Object.keys(tpAgg).sort();
   const tpStats = tpCodes.map(c => {
-    const st = tpAgg[c];
-    const avgPct = st.count ? Math.round(st.sumPct / st.count) : 0;
+    const st       = tpAgg[c];
+    const avgPct   = st.count ? Math.round(st.sumPct / st.count) : 0;
     const passRate = st.count ? Math.round((st.passCount / st.count) * 100) : 0;
     return { code: c, title: st.title, avgPct, passRate };
   });
 
   computedTpMatrix = { tpCodes, studentRows };
 
-  // Kartu Sorotan Otomatis
   const hlBox = document.getElementById('anTpHighlights');
   if (tpStats.length) {
-    const maxP = Math.max(...tpStats.map(t => t.avgPct));
-    const minP = Math.min(...tpStats.map(t => t.avgPct));
-    const best = tpStats.filter(t => t.avgPct === maxP);
-    const low  = tpStats.filter(t => t.avgPct === minP);
+    const maxP  = Math.max(...tpStats.map(t => t.avgPct));
+    const minP  = Math.min(...tpStats.map(t => t.avgPct));
+    const best  = tpStats.filter(t => t.avgPct === maxP);
+    const low   = tpStats.filter(t => t.avgPct === minP);
     const below = tpStats.filter(t => t.avgPct < activeAnalyticsKktp);
 
     hlBox.innerHTML = `
@@ -2318,7 +2400,6 @@ function computeAndRenderTpAnalytics(rows) {
     hlBox.innerHTML = '';
   }
 
-  // Grafik Batang TP
   document.getElementById('anTpChartList').innerHTML = tpStats.map((st, idx) => {
     const pass = st.avgPct >= activeAnalyticsKktp;
     return `
@@ -2333,7 +2414,6 @@ function computeAndRenderTpAnalytics(rows) {
     `;
   }).join('') || '<p style="color:var(--muted)">Data Rekap TP belum tersedia.</p>';
 
-  // Matriks TP per Siswa
   document.getElementById('anTpMatrixHead').innerHTML = `<tr>
     <th>No</th><th>Nama Siswa</th><th>Kelas</th>
     ${tpCodes.map(c => `<th>${escHtml(c)}</th>`).join('')}
@@ -2375,7 +2455,7 @@ function computeAndRenderItemAnalysis(rows) {
           sumRatio: 0, n: 0, benar: 0, parsial: 0, salah: 0, belum: 0, dist: {}
         };
       }
-      const rec = itemMap[q];
+      const rec   = itemMap[q];
       const ratio = (it.ratio !== undefined && it.ratio !== null)
         ? Number(it.ratio)
         : (Number(it.max) > 0 ? Number(it.earned || 0) / Number(it.max) : 0);
@@ -2400,13 +2480,12 @@ function computeAndRenderItemAnalysis(rows) {
   });
 
   computedItemAnalysis = Object.values(itemMap).sort((a, b) => a.qnum - b.qnum).map(it => {
-    const P = it.n ? Number((it.sumRatio / it.n).toFixed(2)) : 0;
+    const P   = it.n ? Number((it.sumRatio / it.n).toFixed(2)) : 0;
     const pct = Math.round(P * 100);
     const cat = P > 0.7 ? 'Mudah' : (P >= 0.3 ? 'Sedang' : 'Sukar');
     return { ...it, P, pct, cat };
   });
 
-  // 5 Soal Tersulit
   const hardest = [...computedItemAnalysis].sort((a, b) => a.P - b.P).slice(0, 5);
   document.getElementById('anHardestItems').innerHTML = hardest.map(h => `
     <div class="hard-card">
@@ -2416,11 +2495,10 @@ function computeAndRenderItemAnalysis(rows) {
     </div>
   `).join('') || '<p style="color:var(--muted)">Belum ada rincian butir soal.</p>';
 
-  // Tabel Analisis Butir
   document.getElementById('anItemTableBody').innerHTML = computedItemAnalysis.map(it => {
     const catBadge = it.cat === 'Mudah' ? 'st-done' : (it.cat === 'Sedang' ? 'st-wait' : 'st-bad');
     const keyParts = String(it.key || '').split(',').map(s => s.trim());
-    let distHtml = '<span style="color:var(--muted);font-size:12px;">Rubrik / Pasangan</span>';
+    let distHtml   = '<span style="color:var(--muted);font-size:12px;">Rubrik / Pasangan</span>';
     if (it.type === 'PG' || it.type === 'BS' || it.type === 'PGK') {
       distHtml = Object.keys(it.dist).sort().map(opt => {
         const isKey = keyParts.includes(opt);
@@ -2443,10 +2521,10 @@ function computeAndRenderItemAnalysis(rows) {
 }
 
 function downloadCSV(filename, rows) {
-  const csv = rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  const csv  = rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
 }
@@ -2509,12 +2587,14 @@ function renderStudentHistory(list) {
   }
 
   box.innerHTML = list.map(item => {
-    const kat = katalogSumatif.find(k => k.sumatifId === item.sumatifId);
-    const kktp = kat ? Number(kat.kktp || 75) : 75;
-    const tpObj = parseTpSummarySafe(item.tpSummaryJson);
-    const tpArr = Object.values(tpObj);
-    const isPass = item.statusKktp === 'Tuntas';
-    const detailUrl = kat && kat.url ? `${kat.url}?view=siswa&submissionId=${encodeURIComponent(item.submissionId)}` : '';
+    const idLow     = String(item.sumatifId || '').trim().toLowerCase();
+    const kat       = katalogSumatif.find(k => k.sumatifId.toLowerCase() === idLow);
+    const kktp      = kat ? Number(kat.kktp || 75) : 75;
+    const tpObj     = parseTpSummarySafe(item.tpSummaryJson);
+    const tpArr     = Object.values(tpObj);
+    const isPass    = item.statusKktp === 'Tuntas';
+    const baseUrl   = resolveSumatifUrl(item.sumatifId);
+    const detailUrl = baseUrl ? appendQueryParams(baseUrl, { view: 'siswa', submissionId: item.submissionId }) : '';
 
     let tpBarsHtml = '';
     if (tpArr.length) {
@@ -2576,8 +2656,8 @@ function renderAdminSubjectsTable() {
       <td><span class="badge-st ${s.status === 'Aktif' ? 'st-done' : 'st-bad'}">${escHtml(s.status)}</span></td>
       <td>
         <div style="display:flex;gap:6px;">
-          <button class="btn btn-soft btn-sm" onclick="openSubjectModal('${escHtml(s.mapelId)}')">✏️ Edit</button>
-          <button class="btn btn-rose btn-sm" onclick="confirmDeleteSubject('${escHtml(s.mapelId)}','${escHtml(s.name)}')">🗑️</button>
+          <button class="btn btn-soft btn-sm" onclick="openSubjectModal('${escJs(s.mapelId)}')">✏️ Edit</button>
+          <button class="btn btn-rose btn-sm" onclick="confirmDeleteSubject('${escJs(s.mapelId)}','${escJs(s.name)}')">🗑️</button>
         </div>
       </td>
     </tr>
