@@ -1,606 +1,446 @@
-// =========================================================================
-// FILE 7/12 : js/config.js
-// KONFIGURASI API, STATE GLOBAL, UTILITAS AMAN, MODAL, SMART EMBED & CSV
-// LMS V6.0 — SD NEGERI 1 SUKAHAJI
-// =========================================================================
+/* =========================================================================
+   LMS V6.1 — KONFIGURASI, UTILITAS, ICON SVG, API CLIENT & MODAL ENGINE
+   SD NEGERI 1 SUKAHAJI (NPSN: 20212211)
+   ========================================================================= */
 
-// >>> GANTI DENGAN URL WEB APP (/exec) APPS SCRIPT LMS ANDA <<<
-const API_URL = 'https://script.google.com/macros/s/AKfycby5rj16xD-15Q1s0UxtK-h8AZEwbvAt5bsdGtsBuhkP-urB5SJzKlk8usPaNkdwcoqS/exec';
+window.LMS_CONFIG = {
+  // Tempelkan URL Web App GAS lengkap Anda di sini (sama dengan yang dipakai LKPD/Sumatif)
+  GAS_URL: 'https://script.google.com/macros/s/AKfycby5rj16xD-15Q1s0UxtK-h8AZEwbvAt5bsdGtsBuhkP-urB5SJzKlk8usPaNkdwcoqS/exec',
 
-const ALL_CLASSES = ['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
+  // WAJIB sama persis agar auto-fill NISN di LKPD V4.2 tetap berjalan
+  SESSION_KEY: 'sdn1_sukahaji_lms_session',
+  THEME_KEY: 'sdn1_lms_theme',
+  SIDEBAR_SUBJ_KEY: 'sdn1_lms_subjects_open',
 
-const STORAGE_KEYS = {
-  USER: 'lms_v6_user',
-  TOKEN: 'lms_v6_token',
-  THEME: 'lms_v6_theme'
+  SCHOOL_NAME: 'SD Negeri 1 Sukahaji',
+  SCHOOL_SUB: 'NPSN 20212211 • Cihaurbeuti, Ciamis',
+  DEFAULT_KKTP: 75,
+  DEFAULT_TA: '2026/2027',
+  CLASSES: ['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'],
+  SEMESTERS: ['Ganjil', 'Genap'],
+  SUBJECT_COLORS: ['#4f46e5', '#0d9488', '#2563eb', '#7c3aed', '#d97706', '#dc2626', '#059669', '#db2777']
 };
 
-const ITEM_TYPES = {
-  ASESMEN_AWAL:   { label: 'Asesmen Awal',    icon: '🧭', badge: 'badge-purple'  },
-  MATERI:         { label: 'Materi Belajar',  icon: '📘', badge: 'badge-primary' },
-  LKPD:           { label: 'LKPD Aktivitas',  icon: '📝', badge: 'badge-success' },
-  SUMATIF_MODUL:  { label: 'Sumatif Modul',   icon: '🎯', badge: 'badge-warning' },
-  REMEDIAL_MODUL: { label: 'Remedial Modul',  icon: '🩹', badge: 'badge-danger'  },
-  REFLEKSI_SISWA: { label: 'Refleksi Siswa',  icon: '💭', badge: 'badge-purple'  },
-  SAS:            { label: 'Sumatif Akhir Semester (SAS)', icon: '🏆', badge: 'badge-warning' },
-  REMEDIAL_SAS:   { label: 'Remedial SAS',    icon: '🩺', badge: 'badge-danger'  }
-};
-
-const REMEDIAL_POLICIES = [
-  { value: 'MAX_KKTP', label: 'Maksimal KKTP (Bawaan — Nilai remedial dibatasi maks. sebesar KKTP)' },
-  { value: 'BEST',     label: 'Nilai Terbaik (Ambil nilai tertinggi antara ujian awal & remedial)' },
-  { value: 'LATEST',   label: 'Nilai Terakhir (Gunakan nilai hasil remedial apa adanya)' }
-];
-
-const LOCK_RULES = [
-  { value: 'BEBAS',              label: 'Bebas — Dapat dibuka kapan saja sesuai jadwal' },
-  { value: 'SELESAI_SEBELUMNYA', label: 'Berurutan — Wajib menyelesaikan aktivitas sebelumnya' },
-  { value: 'TUNTAS_KKTP',        label: 'Tuntas KKTP — Wajib tuntas KKTP pada aktivitas sebelumnya' }
-];
-
-// =========================================================================
-// GLOBAL APPLICATION STATE
-// =========================================================================
-const AppState = {
+window.AppState = {
+  session: null,
+  token: '',
   user: null,
-  token: null,
-  permissions: {
-    allowedClasses: [],
-    allowedSubjects: [],
-    isMapelTeacher: false,
-    canManageCurriculum: false
-  },
+  permissions: { allowedClasses: [], allowedSubjects: [] },
   subjects: [],
-  allSubjects: [],
   moduleCounts: {},
-  katalogLKPD: [],
-  katalogSumatif: [],
-  lkpdUrlMap: {},
-  sumatifUrlMap: {},
-  sumatifKktpMap: {},
+  lkpdCatalog: [],
+  sumatifCatalog: [],
   lkpdSubmissions: [],
   sumatifSubmissions: [],
-  defaultAcademicYear: '2026/2027',
-  defaultSemester: 'Ganjil',
+  portalData: null,
 
-  // Navigasi & Filter Aktif
   currentView: 'dashboard',
-  activeSubject: null,
-  activeSubjectTab: 'modul',
-  activeKelasFilter: '',
-  activeSemesterFilter: 'ALL',
-  activeTaFilter: 'ALL',
+  currentSubject: '',
+  currentSubjectTab: 'alur',
+  workspace: null,
+  subjectFilter: { kelas: '', semester: 'ALL', tahunAjaran: 'ALL' },
 
-  // Cache data tampilan aktif
-  workspaceCache: null,
-  masteryReportCache: null,
-  legerCache: null,
-
-  // Registry Chart.js agar tidak bocor memori
   charts: {},
-
-  // Timer baca pada Smart Embed Viewer
-  viewerTimerId: null
+  analyticsCache: null,
+  legerCache: null
 };
 
-// =========================================================================
-// KOMUNIKASI API BACKEND (APPS SCRIPT SAFE CORS)
-// =========================================================================
-let _loaderCount = 0;
+/* ================= IKON SVG MODERN (GAYA LUCIDE) ================= */
+window.LMS_ICONS = {
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+  layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+  clipboard: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/>',
+  check: '<polyline points="20 6 9 17 4 12"/>',
+  checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+  lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  unlock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+  trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+  copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  external: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  award: '<circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>',
+  refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+  chart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+  spark: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+  printer: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'
+};
 
-function showLoader(text) {
-  _loaderCount++;
-  const el = document.getElementById('global-loader');
-  const tx = document.getElementById('loader-text');
-  if (tx && text) tx.textContent = text;
-  if (el) el.classList.remove('hidden');
-}
+window.icon = function (name, size = 16, extraClass = '') {
+  const path = window.LMS_ICONS[name] || window.LMS_ICONS.file;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${extraClass}" aria-hidden="true">${path}</svg>`;
+};
 
-function hideLoader() {
-  _loaderCount = Math.max(0, _loaderCount - 1);
-  if (_loaderCount === 0) {
-    const el = document.getElementById('global-loader');
-    if (el) el.classList.add('hidden');
-  }
-}
-
-async function apiPost(action, payload = {}, options = {}) {
-  if (!API_URL || API_URL.indexOf('PASTE_URL') !== -1) {
-    showToast('URL API Apps Script belum diisi pada file js/config.js!', 'error', 6000);
-    return { status: 'error', message: 'API_URL belum dikonfigurasi di js/config.js' };
-  }
-
-  const silent = Boolean(options.silent);
-  if (!silent) showLoader(options.loaderText || 'Menghubungkan ke server LMS...');
-
-  try {
-    const bodyObj = Object.assign({}, payload, { action: action });
-    if (!bodyObj.token && AppState.token) bodyObj.token = AppState.token;
-
-    const resp = await fetch(API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(bodyObj)
-    });
-
-    const text = await resp.text();
-    let json;
-    try {
-      json = JSON.parse(text);
-    } catch (parseErr) {
-      throw new Error('Respons server tidak valid. Pastikan deployment Apps Script berizin "Siapa saja".');
-    }
-
-    if (json && json.code === 'UNAUTHORIZED') {
-      if (typeof handleSessionExpired === 'function') {
-        handleSessionExpired(json.message);
-      }
-      return json;
-    }
-
-    return json;
-  } catch (err) {
-    console.error('[LMS API Error]', action, err);
-    if (!silent) showToast(err.message || 'Gagal menghubungi server LMS.', 'error');
-    return { status: 'error', message: err.message || 'Gagal terhubung ke server.' };
-  } finally {
-    if (!silent) hideLoader();
-  }
-}
-
-// =========================================================================
-// UTILITAS KEAMANAN, FORMAT TANGGAL, ANGKA & CHART REGISTRY
-// =========================================================================
-function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
+/* ================= UTILITAS TEKS, TANGGAL & NILAI ================= */
+window.esc = function (val) {
+  return String(val ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
+};
 
-function escapeAttr(str) {
-  return escapeHtml(str).replace(/`/g, '&#96;');
-}
-
-function parseJsonSafe(raw, fallback) {
+window.parseJsonSafe = function (val, fallback) {
+  if (val === null || val === undefined || val === '') return fallback;
+  if (typeof val === 'object') return val;
   try {
-    if (raw === undefined || raw === null || raw === '') return fallback;
-    return typeof raw === 'string' ? JSON.parse(raw) : raw;
-  } catch (e) {
+    return JSON.parse(String(val));
+  } catch {
     return fallback;
   }
-}
+};
 
-function parseScoreNum(val) {
-  if (typeof val === 'number' && !isNaN(val)) return val;
-  const m = String(val || '').match(/\d+(?:\.\d+)?/);
-  return m ? Number(m[0]) : null;
-}
+window.normalizeKelas = function (k) {
+  const s = String(k || '').trim();
+  if (!s) return '';
+  if (/^kelas\s+[1-6]$/i.test(s)) return 'Kelas ' + s.replace(/\D/g, '');
+  const m = s.match(/([1-6])/);
+  return m ? 'Kelas ' + m[1] : s;
+};
 
-function formatDateIndo(raw) {
+window.getSubjectColor = function (subjectName, idx) {
+  const palette = window.LMS_CONFIG.SUBJECT_COLORS;
+  if (typeof idx === 'number') return palette[idx % palette.length];
+  const s = String(subjectName || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return palette[h % palette.length];
+};
+
+window.formatDateWib = function (raw) {
   if (!raw) return '-';
-  const d = new Date(raw);
+  const d = raw instanceof Date ? raw : new Date(raw);
   if (isNaN(d.getTime())) return String(raw);
-  return d.toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
-}
-
-function formatDateShort(raw) {
-  if (!raw) return '-';
-  const d = new Date(raw);
-  if (isNaN(d.getTime())) return String(raw);
-  return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-}
-
-function buildExternalUrl(baseUrl, params = {}) {
-  const cleanBase = String(baseUrl || '').trim();
-  if (!cleanBase) return '';
   try {
-    const u = new URL(cleanBase);
-    Object.keys(params).forEach(k => {
-      if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
-        u.searchParams.set(k, String(params[k]));
-      }
-    });
+    return new Intl.DateTimeFormat('id-ID', {
+      day: '2-digit', month: 'short', year: 'numeric',
+      hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta'
+    }).format(d) + ' WIB';
+  } catch {
+    return d.toLocaleString('id-ID');
+  }
+};
+
+// Mendukung nilai angka Sumatif (0-100) maupun predikat huruf LKPD V4.2 (A/B/C/D)
+window.LETTER_TO_NUM = { A: 92, B: 82, C: 72, D: 60 };
+
+window.getScoreMeta = function (raw, kktp = 75) {
+  const s = String(raw ?? '').trim();
+  if (!s || s === '-') {
+    return { kind: 'empty', display: '-', num: null, letter: '', badgeClass: 'badge-neutral', passed: null };
+  }
+  const upper = s.toUpperCase();
+  if (['A', 'B', 'C', 'D'].includes(upper)) {
+    const cls = upper === 'A' ? 'badge-success'
+      : upper === 'B' ? 'badge-info'
+      : upper === 'C' ? 'badge-warning'
+      : 'badge-danger';
+    return {
+      kind: 'letter',
+      display: upper,
+      num: window.LETTER_TO_NUM[upper],
+      letter: upper,
+      badgeClass: cls,
+      passed: upper === 'A' || upper === 'B'
+    };
+  }
+  const num = Number(s.replace(',', '.'));
+  if (!Number.isNaN(num) && Number.isFinite(num)) {
+    const passed = num >= Number(kktp || 75);
+    return {
+      kind: 'number',
+      display: Number.isInteger(num) ? String(num) : num.toFixed(1),
+      num,
+      letter: '',
+      badgeClass: passed ? 'badge-success' : 'badge-danger',
+      passed
+    };
+  }
+  return { kind: 'text', display: s, num: null, letter: '', badgeClass: 'badge-neutral', passed: null };
+};
+
+window.buildSubmissionLink = function (baseUrl, submissionId, viewRole = 'guru') {
+  const url = String(baseUrl || '').trim();
+  if (!url) return '';
+  if (!submissionId) return url;
+  try {
+    const u = new URL(url, window.location.href);
+    u.searchParams.set('submissionId', submissionId);
+    u.searchParams.set('view', viewRole);
     return u.toString();
-  } catch (e) {
-    const qs = Object.keys(params)
-      .filter(k => params[k] !== undefined && params[k] !== null && params[k] !== '')
-      .map(k => encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k])))
-      .join('&');
-    if (!qs) return cleanBase;
-    return cleanBase + (cleanBase.indexOf('?') === -1 ? '?' : '&') + qs;
+  } catch {
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}submissionId=${encodeURIComponent(submissionId)}&view=${encodeURIComponent(viewRole)}`;
   }
-}
+};
 
-function getSubjectMeta(subjectName) {
-  const lower = String(subjectName || '').trim().toLowerCase();
-  const found = (AppState.allSubjects || []).find(s => s.name.toLowerCase() === lower)
-    || (AppState.subjects || []).find(s => s.name.toLowerCase() === lower);
-  return found || {
-    mapelId: 'MAPEL_CUSTOM',
-    name: subjectName || 'Umum',
-    icon: '📘',
-    color: '#2563eb',
-    bg: '#dbeafe',
-    pengampuType: 'Guru Kelas',
-    kelasList: ALL_CLASSES
-  };
-}
+window.getUserRole = function () {
+  const u = window.AppState.user;
+  return String((u && (u.role || u.r)) || '').trim();
+};
 
-function isStaffWriter() {
-  return AppState.user && (AppState.user.role === 'Guru' || AppState.user.role === 'Admin');
-}
+window.getUserName = function () {
+  const u = window.AppState.user;
+  return String((u && (u.nama || u.name || u.n || u.username || u.u)) || 'Pengguna').trim();
+};
 
-function isStudentRole() {
-  return AppState.user && AppState.user.role === 'Siswa';
-}
+window.getUserId = function () {
+  const u = window.AppState.user;
+  return String((u && (u.username || u.nisn || u.u || u.id)) || '').trim();
+};
 
-function destroyChart(key) {
-  if (AppState.charts[key]) {
-    try { AppState.charts[key].destroy(); } catch (e) {}
-    delete AppState.charts[key];
+window.getUserKelas = function () {
+  const u = window.AppState.user;
+  return window.normalizeKelas((u && (u.kelas || u.k)) || '');
+};
+
+window.isTeacherOrAdmin = function () {
+  const r = window.getUserRole();
+  return r === 'Guru' || r === 'Admin';
+};
+
+window.isStaff = function () {
+  const r = window.getUserRole();
+  return r === 'Guru' || r === 'Admin' || r === 'Kepala Sekolah';
+};
+
+/* ================= API CLIENT (APPS SCRIPT) ================= */
+window.apiPost = async function (action, payload = {}, opts = {}) {
+  const url = window.LMS_CONFIG.GAS_URL;
+  if (!url || url.includes('GANTI_DENGAN')) {
+    const err = new Error('URL Backend GAS belum diisi di file js/config.js.');
+    if (!opts.silent) window.toast(err.message, 'error');
+    throw err;
   }
-}
 
-function registerChart(key, instance) {
-  destroyChart(key);
-  AppState.charts[key] = instance;
-  return instance;
-}
+  const body = Object.assign({}, payload, {
+    action,
+    token: payload.token || window.AppState.token || ''
+  });
 
-// =========================================================================
-// TOAST NOTIFICATION
-// =========================================================================
-function showToast(message, type = 'info', duration = 3800) {
-  const container = document.getElementById('toast-container');
-  if (!container) return;
+  if (opts.loadingText) window.showLoader(opts.loadingText);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+      redirect: 'follow'
+    });
+    const text = await res.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new Error('Respons server bukan JSON valid.');
+    }
 
-  const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
-  const toast = document.createElement('div');
-  toast.className = 'toast toast-' + type;
-  toast.innerHTML = '<span>' + (icons[type] || 'ℹ️') + '</span><div>' + escapeHtml(message) + '</div>';
-  container.appendChild(toast);
+    if (json && json.status === 'error') {
+      const msg = String(json.message || 'Permintaan ditolak server.');
+      // Deteksi token kedaluwarsa secara halus
+      if (/sesi|token|login ulang|expired|unauthorized/i.test(msg) && action !== 'login' && action !== 'verifySSO') {
+        if (typeof window.forceLogout === 'function') {
+          window.forceLogout('Sesi Anda telah berakhir. Silakan masuk kembali.');
+        }
+      }
+      if (!opts.silent) window.toast(msg, 'error');
+      throw new Error(msg);
+    }
+    return json;
+  } finally {
+    if (opts.loadingText) window.hideLoader();
+  }
+};
 
+window.apiGet = async function (action, params = {}) {
+  const url = window.LMS_CONFIG.GAS_URL;
+  if (!url || url.includes('GANTI_DENGAN')) {
+    throw new Error('URL Backend GAS belum diisi di file js/config.js.');
+  }
+  const u = new URL(url);
+  u.searchParams.set('action', action);
+  Object.keys(params || {}).forEach(k => {
+    if (params[k] !== undefined && params[k] !== null) u.searchParams.set(k, params[k]);
+  });
+  const res = await fetch(u.toString(), { redirect: 'follow' });
+  const json = await res.json();
+  if (json && json.status === 'error') throw new Error(json.message || 'Gagal membaca data.');
+  return json;
+};
+
+/* ================= LOADER, TOAST, MODAL & CONFIRM ================= */
+let _loaderCount = 0;
+
+window.showLoader = function (text = 'Memuat data...') {
+  _loaderCount++;
+  const el = document.getElementById('global-loader');
+  const txt = document.getElementById('loader-text');
+  if (txt) txt.textContent = text;
+  if (el) el.classList.remove('hidden');
+};
+
+window.hideLoader = function () {
+  _loaderCount = Math.max(0, _loaderCount - 1);
+  if (_loaderCount === 0) {
+    const el = document.getElementById('global-loader');
+    if (el) el.classList.add('hidden');
+  }
+};
+
+window.toast = function (message, type = 'info', duration = 3800) {
+  const box = document.getElementById('toast-container');
+  if (!box) return;
+  const t = document.createElement('div');
+  t.className = `toast toast-${type}`;
+  t.textContent = String(message || '');
+  box.appendChild(t);
   setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(-6px)';
-    toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
-    setTimeout(() => toast.remove(), 220);
+    t.style.opacity = '0';
+    t.style.transform = 'translateY(-6px)';
+    t.style.transition = 'all 0.2s ease';
+    setTimeout(() => t.remove(), 220);
   }, duration);
-}
+};
 
-// =========================================================================
-// MODAL UNIVERSAL & MODAL KONFIRMASI AMAN
-// =========================================================================
-function openModal(title, bodyHtml, options = {}) {
-  const overlay  = document.getElementById('modal-generic');
-  const dialog   = document.getElementById('modal-generic-dialog');
-  const titleEl  = document.getElementById('modal-generic-title');
-  const subEl    = document.getElementById('modal-generic-subtitle');
-  const bodyEl   = document.getElementById('modal-generic-body');
-  const footerEl = document.getElementById('modal-generic-footer');
+window.openModal = function ({ title = 'Dialog', bodyHtml = '', footerHtml = '', size = '', onOpen = null }) {
+  const overlay = document.getElementById('modal-generic');
+  const dialog  = document.getElementById('modal-generic-dialog');
+  const titleEl = document.getElementById('modal-generic-title');
+  const bodyEl  = document.getElementById('modal-generic-body');
+  const footEl  = document.getElementById('modal-generic-footer');
+  if (!overlay || !dialog || !titleEl || !bodyEl || !footEl) return;
 
-  if (!overlay) return;
-
-  dialog.className = 'modal-dialog ' + (options.size || 'modal-lg');
-  titleEl.textContent = title || '';
-
-  if (options.subtitle) {
-    subEl.textContent = options.subtitle;
-    subEl.classList.remove('hidden');
-  } else {
-    subEl.textContent = '';
-    subEl.classList.add('hidden');
-  }
-
-  bodyEl.innerHTML = bodyHtml || '';
-
-  if (options.footerHtml) {
-    footerEl.innerHTML = options.footerHtml;
-    footerEl.classList.remove('hidden');
-  } else {
-    footerEl.innerHTML = '';
-    footerEl.classList.add('hidden');
-  }
-
+  dialog.className = 'modal-dialog' + (size ? ` modal-${size}` : '');
+  titleEl.textContent = title;
+  bodyEl.innerHTML = bodyHtml;
+  footEl.innerHTML = footerHtml || '';
+  footEl.classList.toggle('hidden', !footerHtml);
   overlay.classList.remove('hidden');
-  if (typeof options.onOpen === 'function') options.onOpen(bodyEl, footerEl);
-}
 
-function closeModal(modalId = 'modal-generic') {
-  const el = document.getElementById(modalId);
-  if (el) el.classList.add('hidden');
+  if (typeof onOpen === 'function') onOpen(bodyEl, footEl);
+};
 
-  if (modalId === 'modal-smart-viewer') {
-    const iframe = document.getElementById('viewer-iframe');
-    if (iframe) iframe.src = 'about:blank';
-    if (AppState.viewerTimerId) {
-      clearInterval(AppState.viewerTimerId);
-      AppState.viewerTimerId = null;
-    }
-  }
-}
+window.closeModal = function () {
+  const overlay = document.getElementById('modal-generic');
+  if (overlay) overlay.classList.add('hidden');
+};
 
-function openConfirmModal(opts = {}) {
+window.confirmDialog = function ({
+  title = 'Konfirmasi',
+  message = 'Apakah Anda yakin ingin melanjutkan?',
+  okText = 'Ya, Lanjutkan',
+  cancelText = 'Batal',
+  okClass = 'btn-primary',
+  showInput = false,
+  inputLabel = 'Catatan / Alasan',
+  inputPlaceholder = 'Tuliskan catatan...',
+  inputValue = ''
+} = {}) {
   return new Promise(resolve => {
-    const overlay   = document.getElementById('modal-confirm');
-    const titleEl   = document.getElementById('confirm-title');
-    const msgEl     = document.getElementById('confirm-message');
-    const inpWrap   = document.getElementById('confirm-input-wrap');
-    const inpLabel  = document.getElementById('confirm-input-label');
-    const inpEl     = document.getElementById('confirm-input');
-    const okBtn     = document.getElementById('confirm-btn-ok');
+    const overlay  = document.getElementById('modal-confirm');
+    const titleEl  = document.getElementById('confirm-title');
+    const msgEl    = document.getElementById('confirm-message');
+    const inpWrap  = document.getElementById('confirm-input-wrap');
+    const inpLbl   = document.getElementById('confirm-input-label');
+    const inpEl    = document.getElementById('confirm-input');
+    const btnOk    = document.getElementById('confirm-btn-ok');
+    const btnCan   = document.getElementById('confirm-btn-cancel');
+    const btnClose = document.getElementById('confirm-btn-close');
 
-    titleEl.textContent = opts.title || 'Konfirmasi Tindakan';
-    msgEl.textContent   = opts.message || 'Apakah Anda yakin ingin melanjutkan?';
-    okBtn.textContent   = opts.okText || 'Ya, Lanjutkan';
-    okBtn.className     = 'btn ' + (opts.okClass || 'btn-primary');
-
-    if (opts.requireInput) {
-      inpWrap.classList.remove('hidden');
-      inpLabel.textContent = opts.inputLabel || 'Alasan (Wajib diisi)';
-      inpEl.placeholder    = opts.inputPlaceholder || 'Tuliskan alasan singkat...';
-      inpEl.value          = opts.defaultValue || '';
-    } else {
-      inpWrap.classList.add('hidden');
-      inpEl.value = '';
+    // Fallback aman jika elemen modal belum ada
+    if (!overlay || !btnOk || !btnCan) {
+      const ok = window.confirm(message);
+      if (showInput) {
+        if (!ok) return resolve({ ok: false, value: '' });
+        const v = window.prompt(inputLabel, inputValue);
+        return resolve(v === null ? { ok: false, value: '' } : { ok: true, value: v });
+      }
+      return resolve(ok);
     }
+
+    if (titleEl) titleEl.textContent = title;
+    if (msgEl) msgEl.textContent = message;
+    btnOk.textContent = okText;
+    btnOk.className = `btn ${okClass}`;
+    btnCan.textContent = cancelText;
+
+    if (inpWrap && inpEl) {
+      inpWrap.classList.toggle('hidden', !showInput);
+      if (inpLbl) inpLbl.textContent = inputLabel;
+      inpEl.placeholder = inputPlaceholder;
+      inpEl.value = inputValue;
+    }
+
+    overlay.classList.remove('hidden');
 
     const cleanup = (result) => {
       overlay.classList.add('hidden');
-      okBtn.onclick = null;
-      overlay.querySelectorAll('[data-close-modal="modal-confirm"]').forEach(b => { b.onclick = null; });
+      btnOk.onclick = null;
+      btnCan.onclick = null;
+      if (btnClose) btnClose.onclick = null;
+      overlay.onclick = null;
       resolve(result);
     };
 
-    okBtn.onclick = () => {
-      const val = inpEl.value.trim();
-      if (opts.requireInput && !val) {
-        showToast('Mohon isi alasan terlebih dahulu.', 'warning');
-        inpEl.focus();
-        return;
-      }
-      cleanup({ confirmed: true, value: val });
+    btnOk.onclick = () => {
+      if (showInput) cleanup({ ok: true, value: inpEl ? inpEl.value.trim() : '' });
+      else cleanup(true);
     };
-
-    overlay.querySelectorAll('[data-close-modal="modal-confirm"]').forEach(b => {
-      b.onclick = () => cleanup({ confirmed: false, value: '' });
-    });
-
-    overlay.classList.remove('hidden');
-    if (opts.requireInput) setTimeout(() => inpEl.focus(), 60);
+    btnCan.onclick = () => cleanup(showInput ? { ok: false, value: '' } : false);
+    if (btnClose) btnClose.onclick = () => cleanup(showInput ? { ok: false, value: '' } : false);
+    overlay.onclick = (e) => {
+      if (e.target === overlay) cleanup(showInput ? { ok: false, value: '' } : false);
+    };
   });
-}
+};
 
-// =========================================================================
-// SMART EMBED CONVERTER & VIEWER (YOUTUBE, DRIVE, DOCS/SLIDES, CANVA, DLL)
-// =========================================================================
-function convertToSmartEmbed(rawUrl) {
-  const url = String(rawUrl || '').trim();
-  if (!url) return { embedUrl: '', originalUrl: '', canEmbed: false, provider: 'Kosong' };
+/* ================= TEMA & GRAFIK & CSV ================= */
+window.applyTheme = function (theme) {
+  const t = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', t);
+  localStorage.setItem(window.LMS_CONFIG.THEME_KEY, t);
+  const sun = document.getElementById('theme-icon-sun');
+  const moon = document.getElementById('theme-icon-moon');
+  if (sun) sun.classList.toggle('hidden', t === 'dark');
+  if (moon) moon.classList.toggle('hidden', t !== 'dark');
+};
 
-  // 1. YouTube (watch, youtu.be, shorts, embed)
-  const ytMatch = url.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
-  if (ytMatch) {
-    return {
-      embedUrl: 'https://www.youtube.com/embed/' + ytMatch[1] + '?rel=0',
-      originalUrl: url,
-      canEmbed: true,
-      provider: 'YouTube'
-    };
+window.toggleTheme = function () {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  window.applyTheme(cur === 'dark' ? 'light' : 'dark');
+};
+
+window.destroyChart = function (key) {
+  const c = window.AppState.charts[key];
+  if (c && typeof c.destroy === 'function') {
+    c.destroy();
+    delete window.AppState.charts[key];
   }
+};
 
-  // 2. Google Drive File (/file/d/ID/ atau ?id=ID)
-  const driveFile = url.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/)
-    || url.match(/drive\.google\.com\/open\?id=([A-Za-z0-9_-]+)/);
-  if (driveFile) {
-    return {
-      embedUrl: 'https://drive.google.com/file/d/' + driveFile[1] + '/preview',
-      originalUrl: url,
-      canEmbed: true,
-      provider: 'Google Drive'
-    };
-  }
+window.registerChart = function (key, instance) {
+  window.destroyChart(key);
+  window.AppState.charts[key] = instance;
+  return instance;
+};
 
-  // 3. Google Slides / Docs / Sheets
-  const gSlides = url.match(/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]+)/);
-  if (gSlides) {
-    return {
-      embedUrl: 'https://docs.google.com/presentation/d/' + gSlides[1] + '/embed?start=false&loop=false',
-      originalUrl: url,
-      canEmbed: true,
-      provider: 'Google Slides'
-    };
-  }
-  const gDocs = url.match(/docs\.google\.com\/document\/d\/([A-Za-z0-9_-]+)/);
-  if (gDocs) {
-    return {
-      embedUrl: 'https://docs.google.com/document/d/' + gDocs[1] + '/preview',
-      originalUrl: url,
-      canEmbed: true,
-      provider: 'Google Docs'
-    };
-  }
-  const gSheets = url.match(/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)/);
-  if (gSheets) {
-    return {
-      embedUrl: 'https://docs.google.com/spreadsheets/d/' + gSheets[1] + '/preview',
-      originalUrl: url,
-      canEmbed: true,
-      provider: 'Google Sheets'
-    };
-  }
-
-  // 4. Google Forms
-  if (/docs\.google\.com\/forms\/d\//.test(url)) {
-    const emb = url.indexOf('embedded=true') !== -1
-      ? url
-      : (url + (url.indexOf('?') === -1 ? '?embedded=true' : '&embedded=true'));
-    return { embedUrl: emb, originalUrl: url, canEmbed: true, provider: 'Google Forms' };
-  }
-
-  // 5. Canva
-  if (/canva\.com\/design\//.test(url)) {
-    const base = url.split('?')[0].replace(/\/(edit|view)$/, '/view');
-    return { embedUrl: base + '?embed', originalUrl: url, canEmbed: true, provider: 'Canva' };
-  }
-
-  // 6. GitHub Pages / PDF / Wordwall / Liveworksheets / Web interaktif
-  if (/^https?:\/\//i.test(url)) {
-    return { embedUrl: url, originalUrl: url, canEmbed: true, provider: 'Tautan Web' };
-  }
-
-  return { embedUrl: '', originalUrl: url, canEmbed: false, provider: 'Tautan Eksternal' };
-}
-
-function openSmartViewer(opts = {}) {
-  const overlay      = document.getElementById('modal-smart-viewer');
-  const badgeEl      = document.getElementById('viewer-type-badge');
-  const titleEl      = document.getElementById('viewer-title');
-  const origLinkEl   = document.getElementById('viewer-open-original');
-  const markBtn      = document.getElementById('viewer-mark-done');
-  const infoBar      = document.getElementById('viewer-info-bar');
-  const iframeWrap   = document.getElementById('viewer-iframe-wrap');
-  const iframe       = document.getElementById('viewer-iframe');
-  const fallbackBox  = document.getElementById('viewer-fallback-box');
-  const fallbackMsg  = document.getElementById('viewer-fallback-msg');
-  const fallbackLink = document.getElementById('viewer-fallback-link');
-
-  if (!overlay) return;
-
-  if (AppState.viewerTimerId) {
-    clearInterval(AppState.viewerTimerId);
-    AppState.viewerTimerId = null;
-  }
-
-  const meta = ITEM_TYPES[opts.itemType] || { label: opts.typeLabel || 'MATERI', badge: 'badge-primary' };
-  badgeEl.className   = 'badge ' + meta.badge;
-  badgeEl.textContent = meta.label;
-  titleEl.textContent = opts.title || 'Pratinjau Konten';
-
-  const parsed = convertToSmartEmbed(opts.url);
-  origLinkEl.href = parsed.originalUrl || '#';
-  fallbackLink.href = parsed.originalUrl || '#';
-
-  if (opts.infoText) {
-    infoBar.textContent = opts.infoText;
-    infoBar.classList.remove('hidden');
-  } else {
-    infoBar.classList.add('hidden');
-  }
-
-  if (parsed.canEmbed && parsed.embedUrl) {
-    iframeWrap.classList.remove('hidden');
-    fallbackBox.classList.add('hidden');
-    iframe.src = parsed.embedUrl;
-  } else {
-    iframeWrap.classList.add('hidden');
-    fallbackBox.classList.remove('hidden');
-    fallbackMsg.textContent = 'Tautan tidak dapat ditampilkan di dalam bingkai LMS. Klik tombol di bawah untuk membuka langsung.';
-  }
-
-  // Tombol Tandai Selesai + Minimum Waktu Baca untuk Siswa
-  if (opts.canMarkDone && typeof opts.onMarkDone === 'function') {
-    markBtn.classList.remove('hidden');
-    if (opts.alreadyCompleted) {
-      markBtn.disabled = false;
-      markBtn.textContent = '✓ Sudah Ditandai Selesai';
-      markBtn.onclick = () => {
-        showToast('Aktivitas ini sudah tercatat selesai.', 'info');
-      };
-    } else {
-      let remain = Math.max(0, Number(opts.minReadSec || 0));
-      const startTs = Date.now();
-
-      const updateBtn = () => {
-        if (remain > 0) {
-          markBtn.disabled = true;
-          markBtn.textContent = '⏳ Pelajari (' + remain + ' dtk)';
-        } else {
-          markBtn.disabled = false;
-          markBtn.textContent = '✓ Tandai Sudah Dipelajari';
-        }
-      };
-      updateBtn();
-
-      if (remain > 0) {
-        AppState.viewerTimerId = setInterval(() => {
-          remain--;
-          updateBtn();
-          if (remain <= 0) {
-            clearInterval(AppState.viewerTimerId);
-            AppState.viewerTimerId = null;
-          }
-        }, 1000);
-      }
-
-      markBtn.onclick = async () => {
-        const durSec = Math.max(1, Math.round((Date.now() - startTs) / 1000));
-        markBtn.disabled = true;
-        markBtn.textContent = 'Menyimpan...';
-        await opts.onMarkDone(durSec);
-        closeModal('modal-smart-viewer');
-      };
-    }
-  } else {
-    markBtn.classList.add('hidden');
-    markBtn.onclick = null;
-  }
-
-  overlay.classList.remove('hidden');
-}
-
-// =========================================================================
-// EKSPOR CSV (UTF-8 BOM — AMAN UNTUK EXCEL INDONESIA)
-// =========================================================================
-function downloadCSV(filename, headers, rows) {
-  const esc = (v) => {
-    const s = (v === null || v === undefined) ? '' : String(v);
-    if (s.indexOf(',') !== -1 || s.indexOf('"') !== -1 || s.indexOf('\n') !== -1) {
-      return '"' + s.replace(/"/g, '""') + '"';
-    }
-    return s;
-  };
-  const lines = [headers.map(esc).join(',')];
-  rows.forEach(r => lines.push(r.map(esc).join(',')));
-
+window.exportCsv = function (filename, headers, rows) {
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [headers.map(cell).join(',')];
+  (rows || []).forEach(r => lines.push(r.map(cell).join(',')));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = filename.endsWith('.csv') ? filename : (filename + '.csv');
-  document.body.appendChild(link);
-  link.click();
-  setTimeout(() => {
-    URL.revokeObjectURL(link.href);
-    link.remove();
-  }, 150);
-}
-
-// =========================================================================
-// GLOBAL MODAL CLOSE HANDLERS (KLIK TOMBOL X / ESCAPE)
-// =========================================================================
-document.addEventListener('click', (e) => {
-  const closeBtn = e.target.closest('[data-close-modal]');
-  if (closeBtn) {
-    const targetId = closeBtn.getAttribute('data-close-modal');
-    if (targetId && targetId !== 'modal-confirm') closeModal(targetId);
-  }
-});
-
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    ['modal-smart-viewer', 'modal-generic'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el && !el.classList.contains('hidden')) closeModal(id);
-    });
-  }
-});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 300);
+};
