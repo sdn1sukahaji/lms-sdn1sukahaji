@@ -5,7 +5,7 @@
 // =========================================================================
 
 // >>> GANTI DENGAN URL WEB APP (/exec) APPS SCRIPT LMS ANDA <<<
-const API_URL = 'PASTE_URL_WEB_APP_APPS_SCRIPT_LMS_ANDA_DISINI';
+const API_URL = 'https://script.google.com/macros/s/AKfycby5rj16xD-15Q1s0UxtK-h8AZEwbvAt5bsdGtsBuhkP-urB5SJzKlk8usPaNkdwcoqS/exec';
 
 const ALL_CLASSES = ['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
 
