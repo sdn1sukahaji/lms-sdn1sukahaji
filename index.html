@@ -1,238 +1,283 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id" data-theme="light">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>LMS V6.0 — SD Negeri 1 Sukahaji</title>
+
+  <!-- Tipografi Modern: Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- Chart.js untuk Grafik Dasbor, Analitik TP, Leger & Rapor -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+
+  <!-- Stylesheet Utama -->
+  <link rel="stylesheet" href="css/style.css?v=6.1" />
 </head>
 <body>
 
-  <!-- ================= OVERLAY LOADING GLOBAL ================= -->
-  <div id="global-loader" class="loader-overlay hidden" aria-hidden="true">
-    <div class="loader-card">
-      <div class="spinner"></div>
-      <p id="loader-text">Memuat data LMS...</p>
-    </div>
-  </div>
-
-  <!-- ================= TOAST NOTIFICATION ================= -->
-  <div id="toast-container" class="toast-container" aria-live="polite"></div>
-
-  <!-- ================= HALAMAN LOGIN ================= -->
+  <!-- ================= HALAMAN LOGIN (SPLIT MODERN) ================= -->
   <section id="login-screen" class="login-screen">
-    <div class="login-card">
-      <div class="login-brand">
-        <div class="brand-badge">🏫</div>
-        <div>
-          <h1>LMS SDN 1 Sukahaji</h1>
-          <p>Portal Pembelajaran Kurikulum Merdeka V6.0</p>
+    <div class="login-wrapper">
+      <div class="login-showcase">
+        <div class="showcase-badge">
+          <span class="dot-live"></span>
+          Portal Pembelajaran Terpadu V6.0
         </div>
-      </div>
-
-      <div id="sso-status-box" class="alert-info hidden">
-        Memverifikasi sesi SSO SIMS...
-      </div>
-
-      <form id="login-form" class="form-stack" autocomplete="on">
-        <div class="form-group">
-          <label for="login-username">Username / NISN / NIP</label>
-          <input id="login-username" type="text" placeholder="Masukkan username atau NISN" required />
-        </div>
-        <div class="form-group">
-          <label for="login-password">Kata Sandi</label>
-          <div class="input-password-wrap">
-            <input id="login-password" type="password" placeholder="Masukkan kata sandi" required />
-            <button type="button" id="btn-toggle-pass" class="icon-btn-inline" title="Tampilkan/Sembunyikan Sandi">👁️</button>
+        <div class="showcase-brand">
+          <div class="brand-emblem">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+          </div>
+          <div>
+            <h1>SD Negeri 1 Sukahaji</h1>
+            <p>NPSN 20212211 &bull; Kecamatan Cihaurbeuti, Ciamis</p>
           </div>
         </div>
-        <div id="login-error" class="alert-error hidden"></div>
-        <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block">
-          Masuk ke Portal LMS
-        </button>
-      </form>
+        <p class="showcase-lead">
+          Kelola modul ajar, topik pembelajaran, LKPD digital interaktif, penilaian sumatif berbasis TP, hingga leger dan rapor siswa dalam satu ruang kerja modern.
+        </p>
+        <div class="showcase-features">
+          <div class="sf-item">
+            <span class="sf-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            </span>
+            <div><strong>Kurikulum Modular</strong><span>Susun Modul, Topik, Materi, LKPD &amp; Sumatif</span></div>
+          </div>
+          <div class="sf-item">
+            <span class="sf-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </span>
+            <div><strong>Analitik TP &amp; Butir Soal</strong><span>Pemetaan KKTP &amp; rekomendasi tindak lanjut otomatis</span></div>
+          </div>
+          <div class="sf-item">
+            <span class="sf-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </span>
+            <div><strong>Leger &amp; Rapor A4</strong><span>Rekap lintas mapel siap cetak &amp; ekspor CSV</span></div>
+          </div>
+        </div>
+      </div>
 
-      <div class="login-footer">
-        <span>SD Negeri 1 Sukahaji &bull; NPSN 20212211</span>
-        <button type="button" id="btn-theme-login" class="btn-link">🌓 Ganti Tema</button>
+      <div class="login-card">
+        <div class="login-card-head">
+          <h2>Masuk ke Portal LMS</h2>
+          <p>Gunakan akun Guru, Kepala Sekolah, Admin, atau NISN Siswa.</p>
+        </div>
+
+        <div id="login-error" class="alert-error hidden" role="alert"></div>
+
+        <form id="login-form" novalidate>
+          <div class="form-group">
+            <label for="login-username">Username / NIP / NISN</label>
+            <div class="input-with-icon">
+              <span class="input-ico">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </span>
+              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="Masukkan username atau NISN" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="login-password">Kata Sandi</label>
+            <div class="input-with-icon">
+              <span class="input-ico">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi" required />
+              <button type="button" id="login-toggle-pw" class="input-action" aria-label="Tampilkan kata sandi" title="Tampilkan/Sembunyikan sandi">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="login-btn" class="btn btn-primary btn-lg btn-block">
+            <span>Masuk ke Portal</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </form>
+
+        <div class="login-footer">
+          <span>Terintegrasi dengan SIMS &amp; Mesin LKPD V4.2 / Sumatif V4.3</span>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- ================= APLIKASI UTAMA (3-ZONA) ================= -->
+  <!-- ================= APLIKASI UTAMA (APP SHELL) ================= -->
   <div id="app-shell" class="app-shell hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
 
-    <!-- Backdrop Sidebar Mobile -->
-    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
-
-    <!-- ZONA 1: SIDEBAR NAVIGASI -->
-    <aside id="app-sidebar" class="sidebar">
-      <div class="sidebar-header">
-        <div class="sidebar-logo">🏫</div>
-        <div class="sidebar-brand-text">
-          <strong>LMS SDN 1 Sukahaji</strong>
-          <small>Ekosistem Belajar V6.0</small>
+    <!-- SIDEBAR NAVIGASI -->
+    <aside id="sidebar" class="sidebar no-print" aria-label="Navigasi Utama">
+      <div class="sidebar-brand">
+        <div class="brand-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
         </div>
-        <button type="button" id="btn-close-sidebar" class="icon-btn mobile-only" aria-label="Tutup Menu">✕</button>
+        <div class="brand-text">
+          <strong>LMS Sukahaji</strong>
+          <span>SDN 1 Sukahaji &bull; V6.0</span>
+        </div>
+        <button type="button" id="btn-close-sidebar" class="icon-btn mobile-only" aria-label="Tutup menu">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
-      <div class="sidebar-user-card">
-        <div id="sidebar-avatar" class="user-avatar">U</div>
-        <div class="user-meta">
-          <strong id="sidebar-user-name">-</strong>
-          <span id="sidebar-user-role" class="badge badge-primary">-</span>
-          <small id="sidebar-user-scope">-</small>
-        </div>
-      </div>
+      <nav id="sidebar-nav" class="sidebar-nav">
+        <div class="nav-group">
+          <div class="nav-group-label">Menu Utama</div>
+          <button type="button" class="nav-item active" data-view="dashboard">
+            <span class="nav-ico">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+            </span>
+            <span class="nav-text">Dasbor Utama</span>
+          </button>
 
-      <nav id="sidebar-nav" class="sidebar-nav" aria-label="Navigasi Utama">
-        <!-- Dirender dinamis oleh js/auth.js berdasarkan peran pengguna -->
+          <button type="button" class="nav-item" data-view="analytics" data-roles="Admin,Kepala Sekolah,Guru">
+            <span class="nav-ico">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            </span>
+            <span class="nav-text">Analitik Sumatif &amp; TP</span>
+          </button>
+
+          <button type="button" class="nav-item" data-view="leger" data-roles="Admin,Kepala Sekolah,Guru">
+            <span class="nav-ico">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+            </span>
+            <span class="nav-text">Leger Nilai Sumatif</span>
+          </button>
+
+          <button type="button" class="nav-item" data-view="rapor">
+            <span class="nav-ico">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </span>
+            <span class="nav-text" id="nav-rapor-label">Rapor &amp; Progres Siswa</span>
+          </button>
+
+          <button type="button" class="nav-item" data-view="admin" data-roles="Admin">
+            <span class="nav-ico">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </span>
+            <span class="nav-text">Kelola Mata Pelajaran</span>
+          </button>
+        </div>
+
+        <!-- RUANG MATA PELAJARAN (COLLAPSIBLE) -->
+        <div class="nav-group nav-subjects-group">
+          <button type="button" id="sidebar-subjects-toggle" class="nav-group-toggle" aria-expanded="true">
+            <span class="nav-group-label" style="margin:0;">Ruang Mata Pelajaran</span>
+            <svg class="chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="sidebar-subjects-list" class="nav-subjects-list"></div>
+        </div>
       </nav>
 
+      <!-- PROFIL PENGGUNA & TOMBOL KELUAR -->
       <div class="sidebar-footer">
-        <button type="button" id="btn-refresh-portal" class="btn btn-ghost btn-sm btn-block">
-          🔄 Muat Ulang Data
-        </button>
-        <button type="button" id="btn-logout" class="btn btn-danger-outline btn-sm btn-block">
-          🚪 Keluar
+        <div class="user-card">
+          <div id="sidebar-user-avatar" class="user-avatar">U</div>
+          <div class="user-meta">
+            <div id="sidebar-user-name" class="user-name">Pengguna</div>
+            <div id="sidebar-user-role" class="user-role">Peran</div>
+          </div>
+        </div>
+        <button type="button" id="btn-logout" class="btn-logout-sidebar" title="Keluar dari akun">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span>Keluar</span>
         </button>
       </div>
     </aside>
 
-    <!-- ZONA 2 & 3: TOPBAR + RUANG KERJA UTAMA -->
-    <div class="main-wrapper">
-      <header class="topbar">
+    <!-- AREA KONTEN UTAMA -->
+    <div class="main-wrap">
+      <header id="topbar" class="topbar no-print">
         <div class="topbar-left">
-          <button type="button" id="btn-open-sidebar" class="icon-btn mobile-only" aria-label="Buka Menu">☰</button>
-          <div>
-            <h2 id="topbar-title">Dasbor Utama</h2>
-            <p id="topbar-subtitle" class="topbar-sub">Selamat datang di Portal Pembelajaran</p>
+          <button type="button" id="btn-open-sidebar" class="icon-btn mobile-only" aria-label="Buka menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="topbar-titles">
+            <h1 id="page-title">Dasbor Utama</h1>
+            <p id="page-subtitle">Ringkasan kurikulum, progres modul, dan evaluasi penilaian</p>
           </div>
         </div>
-        <div class="topbar-right">
-          <span id="topbar-semester-pill" class="pill-tag">TA 2026/2027 &bull; Ganjil</span>
-          <button type="button" id="btn-theme-toggle" class="icon-btn" title="Ganti Mode Terang/Gelap">🌓</button>
+
+        <div id="topbar-actions" class="topbar-actions">
+          <button type="button" id="btn-refresh-data" class="btn btn-ghost btn-sm" title="Sinkronisasi ulang data dari server">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+            <span class="hide-xs">Sinkronkan</span>
+          </button>
+          <button type="button" id="btn-toggle-theme" class="icon-btn" title="Ubah tema Terang / Gelap" aria-label="Ubah tema">
+            <svg id="theme-icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <svg id="theme-icon-moon" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
         </div>
       </header>
 
-      <!-- Kop Cetak Khusus Print A4 -->
-      <div class="print-only print-kop">
-        <h2>SD NEGERI 1 SUKAHAJI</h2>
-        <p>NPSN: 20212211 &bull; Laporan Pembelajaran Digital (LMS V6.0)</p>
-        <div id="print-subtitle-meta"></div>
-      </div>
-
-      <main id="main-content" class="main-content">
-
-        <!-- VIEW 1: DASBOR MULTI-ROLE -->
-        <section id="view-dashboard" class="view-section hidden"></section>
-
-        <!-- VIEW 2: DAFTAR MATA PELAJARAN -->
-        <section id="view-subjects" class="view-section hidden"></section>
-
-        <!-- VIEW 3: RUANG MATA PELAJARAN (MODUL, SAS, REKAP UTUH, KATALOG) -->
-        <section id="view-subject-detail" class="view-section hidden"></section>
-
-        <!-- VIEW 4: MONITORING, KOREKSI, REVISI NILAI & LOG AUDIT -->
-        <section id="view-monitoring" class="view-section hidden"></section>
-
-        <!-- VIEW 5: ANALITIK TP & BUTIR SOAL SUMATIF V4.3 -->
-        <section id="view-analytics" class="view-section hidden"></section>
-
-        <!-- VIEW 6: LEGER NILAI SUMATIF SELURUH MATA PELAJARAN -->
-        <section id="view-leger" class="view-section hidden"></section>
-
-        <!-- VIEW 7: RAPOR & PROGRES TERPADU SISWA -->
-        <section id="view-rapor" class="view-section hidden"></section>
-
-        <!-- VIEW 8: PENGATURAN KURIKULUM & MAPEL (ADMIN) -->
-        <section id="view-curriculum" class="view-section hidden"></section>
-
+      <main class="main-content">
+        <section id="view-dashboard" class="view-section active"></section>
+        <section id="view-subject"   class="view-section"></section>
+        <section id="view-analytics" class="view-section"></section>
+        <section id="view-leger"     class="view-section"></section>
+        <section id="view-rapor"     class="view-section"></section>
+        <section id="view-admin"     class="view-section"></section>
       </main>
     </div>
   </div>
 
-  <!-- ================= MODAL FORM UNIVERSAL ================= -->
-  <div id="modal-generic" class="modal-overlay hidden" role="dialog" aria-modal="true">
-    <div id="modal-generic-dialog" class="modal-dialog modal-lg">
+  <!-- ================= MODAL UMUM (FORM / DETAIL / REVISI) ================= -->
+  <div id="modal-generic" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-generic-title">
+    <div id="modal-generic-dialog" class="modal-dialog">
       <div class="modal-header">
-        <div>
-          <h3 id="modal-generic-title">Judul Modal</h3>
-          <p id="modal-generic-subtitle" class="modal-sub hidden"></p>
-        </div>
-        <button type="button" class="icon-btn" data-close-modal="modal-generic" aria-label="Tutup">✕</button>
+        <h3 id="modal-generic-title">Judul Dialog</h3>
+        <button type="button" id="modal-generic-close" class="icon-btn" aria-label="Tutup dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div id="modal-generic-body" class="modal-body"></div>
-      <div id="modal-generic-footer" class="modal-footer hidden"></div>
+      <div id="modal-generic-footer" class="modal-footer"></div>
     </div>
   </div>
 
-  <!-- ================= MODAL SMART EMBED VIEWER ================= -->
-  <div id="modal-smart-viewer" class="modal-overlay hidden" role="dialog" aria-modal="true">
-    <div class="modal-dialog modal-viewer">
-      <div class="modal-header viewer-header">
-        <div class="viewer-title-wrap">
-          <span id="viewer-type-badge" class="badge badge-primary">MATERI</span>
-          <h3 id="viewer-title">Pratinjau Materi</h3>
-        </div>
-        <div class="viewer-actions">
-          <a id="viewer-open-original" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">
-            ↗️ Buka di Halaman Asli
-          </a>
-          <button type="button" id="viewer-mark-done" class="btn btn-success btn-sm hidden">
-            ✓ Tandai Sudah Dipelajari
-          </button>
-          <button type="button" class="icon-btn" data-close-modal="modal-smart-viewer" aria-label="Tutup">✕</button>
-        </div>
-      </div>
-      <div class="viewer-body">
-        <div id="viewer-info-bar" class="viewer-info-bar hidden"></div>
-        <div id="viewer-iframe-wrap" class="viewer-iframe-wrap">
-          <iframe id="viewer-iframe" title="Pratinjau Konten LMS" allowfullscreen loading="lazy"></iframe>
-        </div>
-        <div id="viewer-fallback-box" class="viewer-fallback hidden">
-          <div class="fallback-icon">🔗</div>
-          <h4>Pratinjau Langsung Tidak Tersedia</h4>
-          <p id="viewer-fallback-msg">Tautan ini tidak mengizinkan tampilan di dalam bingkai LMS. Silakan buka langsung pada halaman aslinya.</p>
-          <a id="viewer-fallback-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-            ↗️ Buka Tautan di Tab Baru
-          </a>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ================= MODAL KONFIRMASI AMAN ================= -->
-  <div id="modal-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true">
+  <!-- ================= MODAL KONFIRMASI (LOGOUT / HAPUS / ARSIP) ================= -->
+  <div id="modal-confirm" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
     <div class="modal-dialog modal-sm">
       <div class="modal-header">
         <h3 id="confirm-title">Konfirmasi</h3>
-        <button type="button" class="icon-btn" data-close-modal="modal-confirm" aria-label="Tutup">✕</button>
+        <button type="button" id="confirm-btn-close" class="icon-btn" aria-label="Tutup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
       <div class="modal-body">
-        <p id="confirm-message">Apakah Anda yakin?</p>
-        <div id="confirm-input-wrap" class="form-group hidden" style="margin-top:12px;">
-          <label id="confirm-input-label" for="confirm-input">Alasan</label>
-          <input id="confirm-input" type="text" placeholder="Tuliskan alasan singkat..." />
+        <p id="confirm-message" class="confirm-message">Apakah Anda yakin?</p>
+        <div id="confirm-input-wrap" class="form-group hidden" style="margin-top:14px;">
+          <label id="confirm-input-label" for="confirm-input">Catatan / Alasan</label>
+          <textarea id="confirm-input" rows="3" placeholder="Tuliskan catatan..."></textarea>
         </div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-close-modal="modal-confirm">Batal</button>
-        <button type="button" id="confirm-btn-ok" class="btn btn-primary">Lanjutkan</button>
+        <button type="button" id="confirm-btn-cancel" class="btn btn-ghost">Batal</button>
+        <button type="button" id="confirm-btn-ok" class="btn btn-primary">Ya, Lanjutkan</button>
       </div>
     </div>
   </div>
 
-  <!-- ================= SKRIP MODULAR LMS V6.0 ================= -->
-  <script src="js/config.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/dashboard.js"></script>
-  <script src="js/catalog.js"></script>
-  <script src="js/modules.js"></script>
-  <script src="js/analytics.js"></script>
+  <!-- ================= LOADER & TOAST GLOBAL ================= -->
+  <div id="global-loader" class="global-loader hidden" aria-live="polite">
+    <div class="loader-card">
+      <div class="spinner"></div>
+      <div id="loader-text">Memuat data...</div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <!-- ================= MODUL JAVASCRIPT (URUTAN WAJIB) ================= -->
+  <script src="js/config.js?v=6.1"></script>
+  <script src="js/auth.js?v=6.1"></script>
+  <script src="js/dashboard.js?v=6.1"></script>
+  <script src="js/catalog.js?v=6.1"></script>
+  <script src="js/modules.js?v=6.1"></script>
+  <script src="js/analytics.js?v=6.1"></script>
 </body>
 </html>
