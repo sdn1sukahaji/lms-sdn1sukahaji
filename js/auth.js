@@ -1,620 +1,457 @@
-// =========================================================================
-// FILE 8/12 : js/auth.js
-// LOGIN, SSO SIMS, VALIDASI SESI, SIDEBAR DINAMIS, ROUTER & TEMA
-// LMS V6.0 — SD NEGERI 1 SUKAHAJI
-// =========================================================================
+/* =========================================================================
+   LMS V6.1 — AUTENTIKASI, SESI, SIDEBAR COLLAPSIBLE & NAVIGASI UTAMA
+   ========================================================================= */
 
-// =========================================================================
-// 1. MANAJEMEN TEMA TERANG / GELAP
-// =========================================================================
-function applyTheme(theme) {
-  const safeTheme = theme === 'dark' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', safeTheme);
-  try { localStorage.setItem(STORAGE_KEYS.THEME, safeTheme); } catch (e) {}
+(function () {
+  'use strict';
 
-  const label = safeTheme === 'dark' ? '☀️' : '🌓';
-  const btnTop = document.getElementById('btn-theme-toggle');
-  const btnLog = document.getElementById('btn-theme-login');
-  if (btnTop) btnTop.textContent = label;
-  if (btnLog) btnLog.textContent = (safeTheme === 'dark' ? '☀️ Mode Terang' : '🌓 Mode Gelap');
-}
-
-function toggleTheme() {
-  const current = document.documentElement.getAttribute('data-theme') || 'light';
-  applyTheme(current === 'dark' ? 'light' : 'dark');
-}
-
-// =========================================================================
-// 2. KONTROL SIDEBAR MOBILE
-// =========================================================================
-function openSidebar() {
-  const sb = document.getElementById('app-sidebar');
-  const bd = document.getElementById('sidebar-backdrop');
-  if (sb) sb.classList.add('open');
-  if (bd) bd.classList.remove('hidden');
-}
-
-function closeSidebar() {
-  const sb = document.getElementById('app-sidebar');
-  const bd = document.getElementById('sidebar-backdrop');
-  if (sb) sb.classList.remove('open');
-  if (bd) bd.classList.add('hidden');
-}
-
-// =========================================================================
-// 3. PENYIMPANAN & PEMBERSIHAN SESI
-// =========================================================================
-function saveSession(user, token) {
-  AppState.user  = user;
-  AppState.token = token;
-  try {
-    localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(user));
-    localStorage.setItem(STORAGE_KEYS.TOKEN, token);
-  } catch (e) {}
-}
-
-function clearSession() {
-  AppState.user = null;
-  AppState.token = null;
-  AppState.permissions = {
-    allowedClasses: [],
-    allowedSubjects: [],
-    isMapelTeacher: false,
-    canManageCurriculum: false
-  };
-  AppState.subjects = [];
-  AppState.allSubjects = [];
-  AppState.moduleCounts = {};
-  AppState.katalogLKPD = [];
-  AppState.katalogSumatif = [];
-  AppState.lkpdUrlMap = {};
-  AppState.sumatifUrlMap = {};
-  AppState.sumatifKktpMap = {};
-  AppState.lkpdSubmissions = [];
-  AppState.sumatifSubmissions = [];
-  AppState.activeSubject = null;
-  AppState.workspaceCache = null;
-  AppState.masteryReportCache = null;
-  AppState.legerCache = null;
-
-  Object.keys(AppState.charts || {}).forEach(k => destroyChart(k));
-
-  try {
-    localStorage.removeItem(STORAGE_KEYS.USER);
-    localStorage.removeItem(STORAGE_KEYS.TOKEN);
-  } catch (e) {}
-}
-
-function showLoginScreen(errorMsg) {
-  const loginScreen = document.getElementById('login-screen');
-  const appShell    = document.getElementById('app-shell');
-  const errBox      = document.getElementById('login-error');
-  const ssoBox      = document.getElementById('sso-status-box');
-
-  if (appShell) appShell.classList.add('hidden');
-  if (loginScreen) loginScreen.classList.remove('hidden');
-  if (ssoBox) ssoBox.classList.add('hidden');
-
-  if (errBox) {
-    if (errorMsg) {
-      errBox.textContent = errorMsg;
-      errBox.classList.remove('hidden');
-    } else {
-      errBox.textContent = '';
-      errBox.classList.add('hidden');
+  const VIEW_META = {
+    dashboard: {
+      title: 'Dasbor Utama',
+      subtitle: 'Ringkasan kurikulum, katalog LKPD/Sumatif, dan monitoring penilaian'
+    },
+    subject: {
+      title: 'Ruang Mata Pelajaran',
+      subtitle: 'Modul ajar, topik, aktivitas belajar, remedial, dan refleksi'
+    },
+    analytics: {
+      title: 'Analitik Sumatif & TP',
+      subtitle: 'Ketuntasan KKTP, penguasaan Tujuan Pembelajaran, dan analisis butir soal'
+    },
+    leger: {
+      title: 'Leger Nilai Sumatif',
+      subtitle: 'Rekapitulasi nilai lintas mata pelajaran siap ekspor & cetak'
+    },
+    rapor: {
+      title: 'Rapor & Progres Siswa',
+      subtitle: 'Laporan capaian belajar terpadu siap cetak A4'
+    },
+    admin: {
+      title: 'Kelola Mata Pelajaran',
+      subtitle: 'Pengaturan daftar mapel, kelas aktif, dan penugasan guru'
     }
-  }
-}
-
-function showAppShell() {
-  const loginScreen = document.getElementById('login-screen');
-  const appShell    = document.getElementById('app-shell');
-  if (loginScreen) loginScreen.classList.add('hidden');
-  if (appShell) appShell.classList.remove('hidden');
-}
-
-function handleSessionExpired(message) {
-  clearSession();
-  showLoginScreen(message || 'Sesi Anda telah berakhir. Silakan login kembali.');
-  showToast('Sesi berakhir, silakan masuk kembali.', 'warning');
-}
-
-// =========================================================================
-// 4. MUAT DATA PORTAL & PROFIL PENGGUNA
-// =========================================================================
-function getPendingGradingCount() {
-  const pendingLkpdIds = {};
-  (AppState.lkpdSubmissions || []).forEach(s => {
-    if (String(s.status || '').trim() !== 'Sudah Dinilai') {
-      const key = s.submissionId || (s.lkpdId + '_' + s.nisn);
-      pendingLkpdIds[key] = true;
-    }
-  });
-  const pendingSum = (AppState.sumatifSubmissions || []).filter(
-    s => String(s.status || '').trim() !== 'Sudah Dinilai'
-  ).length;
-
-  return {
-    lkpd: Object.keys(pendingLkpdIds).length,
-    sumatif: pendingSum,
-    total: Object.keys(pendingLkpdIds).length + pendingSum
   };
-}
 
-function updateUserProfileUI() {
-  const u = AppState.user;
-  if (!u) return;
-
-  const avatarEl = document.getElementById('sidebar-avatar');
-  const nameEl   = document.getElementById('sidebar-user-name');
-  const roleEl   = document.getElementById('sidebar-user-role');
-  const scopeEl  = document.getElementById('sidebar-user-scope');
-  const semPill  = document.getElementById('topbar-semester-pill');
-
-  const initial = (u.nama || u.username || 'U').trim().charAt(0).toUpperCase();
-  if (avatarEl) avatarEl.textContent = initial;
-  if (nameEl)   nameEl.textContent = u.nama || u.username;
-
-  if (roleEl) {
-    roleEl.textContent = u.role || '-';
-    const roleClasses = {
-      'Admin': 'badge-danger',
-      'Kepala Sekolah': 'badge-purple',
-      'Guru': 'badge-primary',
-      'Siswa': 'badge-success'
+  /* ---------------- PENYIMPANAN SESI (KOMPATIBEL LKPD V4.2) ---------------- */
+  function saveSession(token, user) {
+    const cleanUser = {
+      role: user.role || user.r || 'Siswa',
+      username: user.username || user.u || '',
+      nama: user.nama || user.name || user.n || user.username || user.u || '',
+      kelas: window.normalizeKelas(user.kelas || user.k || ''),
+      rombel: user.rombel || user.rm || '',
+      mapel: user.mapel || user.m || [],
+      allowedClasses: user.allowedClasses || user.ac || []
     };
-    roleEl.className = 'badge ' + (roleClasses[u.role] || 'badge-primary');
+    const payload = { token: token || '', user: cleanUser, savedAt: Date.now() };
+    localStorage.setItem(window.LMS_CONFIG.SESSION_KEY, JSON.stringify(payload));
+    window.AppState.session = payload;
+    window.AppState.token = payload.token;
+    window.AppState.user = cleanUser;
   }
 
-  if (scopeEl) {
-    if (u.role === 'Siswa') {
-      scopeEl.textContent = (u.rombel || u.kelas || 'Siswa') + ' • NISN ' + (u.username || '-');
-    } else if (u.role === 'Guru') {
-      scopeEl.textContent = u.penugasan ? ('Pengampu: ' + u.penugasan) : 'Guru';
-    } else if (u.role === 'Kepala Sekolah') {
-      scopeEl.textContent = 'Supervisi Seluruh Kelas';
-    } else {
-      scopeEl.textContent = 'Administrator LMS';
+  function loadStoredSession() {
+    const parsed = window.parseJsonSafe(localStorage.getItem(window.LMS_CONFIG.SESSION_KEY), null);
+    if (!parsed || !parsed.token || !parsed.user) return null;
+    return parsed;
+  }
+
+  function clearSession() {
+    localStorage.removeItem(window.LMS_CONFIG.SESSION_KEY);
+    window.AppState.session = null;
+    window.AppState.token = '';
+    window.AppState.user = null;
+    window.AppState.portalData = null;
+    window.AppState.subjects = [];
+    window.AppState.lkpdCatalog = [];
+    window.AppState.sumatifCatalog = [];
+    window.AppState.lkpdSubmissions = [];
+    window.AppState.sumatifSubmissions = [];
+    window.AppState.workspace = null;
+  }
+
+  /* ---------------- TAMPILAN LOGIN VS APLIKASI ---------------- */
+  function showLoginScreen(errorMsg = '') {
+    const login = document.getElementById('login-screen');
+    const shell = document.getElementById('app-shell');
+    const errEl = document.getElementById('login-error');
+    if (shell) shell.classList.add('hidden');
+    if (login) login.classList.remove('hidden');
+    if (errEl) {
+      errEl.textContent = errorMsg;
+      errEl.classList.toggle('hidden', !errorMsg);
     }
   }
 
-  if (semPill) {
-    semPill.textContent = 'TA ' + (AppState.defaultAcademicYear || '2026/2027') + ' • ' + (AppState.defaultSemester || 'Ganjil');
-  }
-}
+  function showAppShell() {
+    const login = document.getElementById('login-screen');
+    const shell = document.getElementById('app-shell');
+    if (login) login.classList.add('hidden');
+    if (shell) shell.classList.remove('hidden');
 
-async function loadPortalData(options = {}) {
-  const res = await apiPost('getPortalData', {}, {
-    loaderText: options.loaderText || 'Sinkronisasi data portal LMS...',
-    silent: Boolean(options.silent)
-  });
+    const role = window.getUserRole();
+    const nama = window.getUserName();
+    const kls  = window.getUserKelas();
 
-  if (!res || res.status !== 'success') {
-    if (res && res.code !== 'UNAUTHORIZED' && !options.silent) {
-      showToast((res && res.message) || 'Gagal memuat data portal.', 'error');
-    }
-    return false;
-  }
+    const avEl = document.getElementById('sidebar-user-avatar');
+    const nmEl = document.getElementById('sidebar-user-name');
+    const rlEl = document.getElementById('sidebar-user-role');
+    if (avEl) avEl.textContent = (nama.charAt(0) || 'U').toUpperCase();
+    if (nmEl) nmEl.textContent = nama;
+    if (rlEl) rlEl.textContent = role + (kls ? ` • ${kls}` : '');
 
-  AppState.permissions         = res.permissions || AppState.permissions;
-  AppState.subjects            = res.subjects || [];
-  AppState.allSubjects         = res.allSubjects || res.subjects || [];
-  AppState.moduleCounts        = res.moduleCounts || {};
-  AppState.katalogLKPD         = res.katalogLKPD || res.katalog || [];
-  AppState.katalogSumatif      = res.katalogSumatif || [];
-  AppState.lkpdUrlMap          = res.lkpdUrlMap || {};
-  AppState.sumatifUrlMap       = res.sumatifUrlMap || {};
-  AppState.sumatifKktpMap      = res.sumatifKktpMap || {};
-  AppState.lkpdSubmissions     = res.lkpdSubmissions || res.submissions || [];
-  AppState.sumatifSubmissions  = res.sumatifSubmissions || [];
-  AppState.defaultAcademicYear = res.defaultAcademicYear || AppState.defaultAcademicYear;
-  AppState.defaultSemester     = res.defaultSemester || AppState.defaultSemester;
-
-  if (!AppState.activeKelasFilter) {
-    const allowedCls = AppState.permissions.allowedClasses || [];
-    AppState.activeKelasFilter = (AppState.user && AppState.user.kelas)
-      ? AppState.user.kelas
-      : (allowedCls[0] || 'Kelas 4');
-  }
-
-  // Bersihkan cache ruang mapel & laporan agar mencerminkan data terbaru
-  if (options.clearViewCaches !== false) {
-    AppState.workspaceCache     = null;
-    AppState.masteryReportCache = null;
-    AppState.legerCache         = null;
-  }
-
-  updateUserProfileUI();
-  renderSidebarNav();
-  return true;
-}
-
-// =========================================================================
-// 5. SIDEBAR NAVIGASI DINAMIS (BERBASIS PERAN & RBAC)
-// =========================================================================
-function renderSidebarNav() {
-  const nav = document.getElementById('sidebar-nav');
-  if (!nav || !AppState.user) return;
-
-  const role    = AppState.user.role;
-  const pending = getPendingGradingCount();
-  const parts   = [];
-
-  // Grup Utama
-  parts.push('<div class="nav-section-label">Menu Utama</div>');
-  parts.push(buildNavBtn('dashboard', '🏠', role === 'Kepala Sekolah' ? 'Dasbor Eksekutif' : 'Dasbor Utama'));
-  parts.push(buildNavBtn('subjects', '📚', 'Mata Pelajaran'));
-
-  if (role !== 'Siswa') {
-    parts.push('<div class="nav-section-label">Evaluasi & Pelaporan</div>');
-    parts.push(buildNavBtn(
-      'monitoring',
-      '✅',
-      role === 'Kepala Sekolah' ? 'Monitoring & Audit' : 'Monitoring & Koreksi',
-      pending.total > 0 && role !== 'Kepala Sekolah' ? pending.total : 0
-    ));
-    parts.push(buildNavBtn('analytics', '📊', 'Analitik Sumatif & TP'));
-    parts.push(buildNavBtn('leger', '📋', 'Leger Nilai Sumatif'));
-    parts.push(buildNavBtn('rapor', '🎓', 'Rapor Siswa'));
-  } else {
-    parts.push('<div class="nav-section-label">Belajar Saya</div>');
-    parts.push(buildNavBtn('rapor', '🎓', 'Rapor & Progres Saya'));
-  }
-
-  if (role === 'Admin') {
-    parts.push('<div class="nav-section-label">Administrasi</div>');
-    parts.push(buildNavBtn('curriculum', '⚙️', 'Kurikulum & Mapel'));
-  }
-
-  // Pintasan Ruang Mata Pelajaran
-  if (AppState.subjects && AppState.subjects.length > 0) {
-    parts.push('<div class="nav-section-label">Ruang Mapel</div>');
-    AppState.subjects.forEach(s => {
-      const isAct = AppState.currentView === 'subject-detail' &&
-        AppState.activeSubject &&
-        AppState.activeSubject.toLowerCase() === s.name.toLowerCase();
-      parts.push(
-        '<button type="button" class="nav-item' + (isAct ? ' active' : '') + '" data-nav-subject="' + escapeAttr(s.name) + '">' +
-        '<span class="nav-icon">' + escapeHtml(s.icon || '📘') + '</span>' +
-        '<span>' + escapeHtml(s.name) + '</span>' +
-        '</button>'
-      );
+    // Sembunyikan menu sesuai peran
+    document.querySelectorAll('#sidebar-nav .nav-item[data-roles]').forEach(btn => {
+      const allowed = String(btn.dataset.roles || '').split(',').map(x => x.trim());
+      btn.classList.toggle('hidden', !allowed.includes(role));
     });
+
+    const raporLbl = document.getElementById('nav-rapor-label');
+    if (raporLbl) raporLbl.textContent = role === 'Siswa' ? 'Rapor Saya' : 'Rapor & Progres Siswa';
   }
 
-  nav.innerHTML = parts.join('');
-}
-
-function buildNavBtn(view, icon, label, badgeCount) {
-  const isAct = AppState.currentView === view;
-  const badgeHtml = badgeCount > 0 ? '<span class="nav-badge">' + badgeCount + '</span>' : '';
-  return (
-    '<button type="button" class="nav-item' + (isAct ? ' active' : '') + '" data-nav-view="' + escapeAttr(view) + '">' +
-    '<span class="nav-icon">' + icon + '</span>' +
-    '<span>' + escapeHtml(label) + '</span>' +
-    badgeHtml +
-    '</button>'
-  );
-}
-
-// =========================================================================
-// 6. ROUTER TAMPILAN & PEMBUKA RUANG MATA PELAJARAN
-// =========================================================================
-const VIEW_META = {
-  'dashboard':      { title: 'Dasbor Utama',               sub: 'Ringkasan aktivitas, progres & pintasan cepat' },
-  'subjects':       { title: 'Mata Pelajaran',             sub: 'Pilih mata pelajaran untuk membuka modul & asesmen' },
-  'subject-detail': { title: 'Ruang Mata Pelajaran',       sub: 'Modul, topik, LKPD, sumatif, remedial & refleksi' },
-  'monitoring':     { title: 'Monitoring & Koreksi',       sub: 'Pantau kiriman siswa, koreksi, revisi nilai & log audit' },
-  'analytics':      { title: 'Analitik Sumatif & TP',      sub: 'Analisis ketercapaian TP dan butir soal V4.3' },
-  'leger':          { title: 'Leger Nilai Sumatif',        sub: 'Rekap nilai sumatif lintas seluruh mata pelajaran' },
-  'rapor':          { title: 'Rapor & Progres Terpadu',    sub: 'Riwayat nilai LKPD, sumatif, TP & refleksi siswa' },
-  'curriculum':     { title: 'Kurikulum & Mata Pelajaran', sub: 'Kelola daftar mata pelajaran aktif per jenjang kelas' }
-};
-
-function navigateTo(viewName, opts = {}) {
-  if (!AppState.user) {
-    showLoginScreen();
-    return;
+  /* ---------------- SIDEBAR MOBILE & COLLAPSIBLE MAPEL ---------------- */
+  function setMobileSidebar(open) {
+    const sb = document.getElementById('sidebar');
+    const bd = document.getElementById('sidebar-backdrop');
+    if (sb) sb.classList.toggle('open', open);
+    if (bd) bd.classList.toggle('show', open);
   }
 
-  // Guard RBAC ringan di frontend
-  const role = AppState.user.role;
-  if (role === 'Siswa' && ['monitoring', 'analytics', 'leger', 'curriculum'].includes(viewName)) {
-    viewName = 'dashboard';
-  }
-  if (viewName === 'curriculum' && role !== 'Admin') {
-    viewName = 'dashboard';
-  }
-
-  AppState.currentView = viewName;
-
-  // Hancurkan chart lama saat meninggalkan tampilan agar memori tetap bersih
-  if (viewName !== 'analytics' && viewName !== 'subject-detail' && viewName !== 'dashboard') {
-    Object.keys(AppState.charts || {}).forEach(k => destroyChart(k));
+  function applySubjectsCollapse(isOpen) {
+    const toggle = document.getElementById('sidebar-subjects-toggle');
+    const list   = document.getElementById('sidebar-subjects-list');
+    if (toggle) toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    if (list) list.classList.toggle('collapsed', !isOpen);
+    localStorage.setItem(window.LMS_CONFIG.SIDEBAR_SUBJ_KEY, isOpen ? '1' : '0');
   }
 
-  // Tampilkan section aktif
-  document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
-  const targetSec = document.getElementById('view-' + viewName);
-  if (targetSec) targetSec.classList.remove('hidden');
+  window.renderSidebarSubjects = function () {
+    const list = document.getElementById('sidebar-subjects-list');
+    if (!list) return;
+    const subjects = window.AppState.subjects || [];
+    const counts   = window.AppState.moduleCounts || {};
 
-  // Update header & metadata cetak
-  const meta     = VIEW_META[viewName] || VIEW_META.dashboard;
-  const titleEl  = document.getElementById('topbar-title');
-  const subEl    = document.getElementById('topbar-subtitle');
-  const printEl  = document.getElementById('print-subtitle-meta');
+    if (!subjects.length) {
+      list.innerHTML = `<div class="text-muted" style="padding:8px 12px;font-size:12px;">Belum ada mata pelajaran aktif.</div>`;
+      return;
+    }
 
-  const displayTitle = opts.title || (
-    viewName === 'subject-detail' && AppState.activeSubject
-      ? AppState.activeSubject
-      : (viewName === 'dashboard' && role === 'Kepala Sekolah' ? 'Dasbor Eksekutif' : meta.title)
-  );
-  const displaySub = opts.subtitle || meta.sub;
+    list.innerHTML = subjects.map((s, idx) => {
+      const name  = typeof s === 'string' ? s : String(s.name || s.nama || s.subject || '').trim();
+      const color = (s && s.color) || window.getSubjectColor(name, idx);
+      const cnt   = counts[name.toLowerCase()] ?? s.moduleCount ?? '';
+      const active = window.AppState.currentView === 'subject' && window.AppState.currentSubject.toLowerCase() === name.toLowerCase();
+      return `
+        <button type="button" class="nav-item ${active ? 'active' : ''}" data-subject-name="${window.esc(name)}">
+          <span class="subj-dot" style="background:${window.esc(color)};"></span>
+          <span class="nav-text">${window.esc(name)}</span>
+          ${cnt !== '' && cnt !== null && cnt !== undefined ? `<span class="nav-pill">${window.esc(cnt)}</span>` : ''}
+        </button>`;
+    }).join('');
 
-  if (titleEl) titleEl.textContent = displayTitle;
-  if (subEl)   subEl.textContent   = displaySub;
-  if (printEl) {
-    printEl.textContent = displayTitle + ' • ' + (AppState.activeKelasFilter || 'Semua Kelas')
-      + ' • TA ' + AppState.defaultAcademicYear + ' (' + AppState.defaultSemester + ')';
-  }
-
-  renderSidebarNav();
-  closeSidebar();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-
-  // Dispatch render handler
-  const renderMap = {
-    'dashboard':      () => typeof renderDashboardView === 'function' && renderDashboardView(),
-    'subjects':       () => typeof renderSubjectsView === 'function' && renderSubjectsView(),
-    'subject-detail': () => typeof renderSubjectDetailView === 'function' && renderSubjectDetailView(),
-    'monitoring':     () => typeof renderMonitoringView === 'function' && renderMonitoringView(opts),
-    'analytics':      () => typeof renderAnalyticsView === 'function' && renderAnalyticsView(opts),
-    'leger':          () => typeof renderLegerView === 'function' && renderLegerView(opts),
-    'rapor':          () => typeof renderRaporView === 'function' && renderRaporView(opts),
-    'curriculum':     () => typeof renderCurriculumView === 'function' && renderCurriculumView()
+    list.querySelectorAll('[data-subject-name]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        window.navigateTo('subject', { subject: btn.dataset.subjectName });
+      });
+    });
   };
 
-  const fn = renderMap[viewName];
-  if (fn) {
-    fn();
-  }
-}
+  /* ---------------- SINKRONISASI DATA PORTAL ---------------- */
+  window.refreshAllPortalData = async function (showToastMsg = false) {
+    try {
+      const res = await window.apiPost('getPortalData', {}, {
+        loadingText: 'Menyinkronkan data portal...'
+      });
 
-function openSubjectWorkspace(subjectName, tab = 'modul') {
-  if (!subjectName) return;
-  const changedSubject = AppState.activeSubject !== subjectName;
-  AppState.activeSubject    = subjectName;
-  AppState.activeSubjectTab = tab || 'modul';
-  if (changedSubject) {
-    AppState.workspaceCache     = null;
-    AppState.masteryReportCache = null;
-  }
-  const meta = getSubjectMeta(subjectName);
-  navigateTo('subject-detail', {
-    title: meta.icon + ' ' + meta.name,
-    subtitle: 'Ruang Belajar • ' + (AppState.activeKelasFilter || 'Kelas Aktif')
-  });
-}
+      window.AppState.portalData = res;
+      if (res.permissions) window.AppState.permissions = res.permissions;
 
-// =========================================================================
-// 7. HANDLER LOGIN MANUAL, SSO SIMS & LOGOUT
-// =========================================================================
-async function handleManualLogin(e) {
-  e.preventDefault();
-  const userEl = document.getElementById('login-username');
-  const passEl = document.getElementById('login-password');
-  const errEl  = document.getElementById('login-error');
-  const btn    = document.getElementById('btn-login-submit');
+      // Normalisasi daftar mata pelajaran dari berbagai kemungkinan bentuk respons
+      const rawSubs = res.subjects || (res.data && res.data.subjects) || [];
+      window.AppState.subjects = Array.isArray(rawSubs) ? rawSubs : [];
+      window.AppState.moduleCounts = res.moduleCounts || (res.data && res.data.moduleCounts) || {};
 
-  const username = (userEl && userEl.value.trim()) || '';
-  const password = (passEl && passEl.value.trim()) || '';
+      // Katalog LKPD & Sumatif
+      window.AppState.lkpdCatalog    = res.lkpdCatalog || res.katalogLkpd || res.lkpdList || [];
+      window.AppState.sumatifCatalog = res.sumatifCatalog || res.katalogSumatif || res.sumatifList || [];
 
-  if (!username || !password) {
-    if (errEl) {
-      errEl.textContent = 'Username dan kata sandi wajib diisi.';
-      errEl.classList.remove('hidden');
+      // Transaksi/Submission (ambil juga fallback endpoint khusus agar kompatibel penuh)
+      window.AppState.lkpdSubmissions    = res.lkpdSubmissions || res.lkpdData || [];
+      window.AppState.sumatifSubmissions = res.sumatifSubmissions || res.sumatifData || [];
+
+      if (!window.AppState.lkpdSubmissions.length) {
+        try {
+          const lRes = await window.apiPost('getDashboardData', {}, { silent: true });
+          window.AppState.lkpdSubmissions = lRes.data || [];
+        } catch { /* biarkan kosong jika tidak diizinkan */ }
+      }
+      if (!window.AppState.sumatifSubmissions.length) {
+        try {
+          const sRes = await window.apiPost('getSumatifDashboardData', {}, { silent: true });
+          window.AppState.sumatifSubmissions = sRes.data || [];
+        } catch { /* biarkan kosong jika tidak diizinkan */ }
+      }
+
+      window.renderSidebarSubjects();
+      if (showToastMsg) window.toast('Data portal berhasil disinkronkan.', 'success');
+    } catch (err) {
+      console.error('refreshAllPortalData error:', err);
     }
-    return;
-  }
+  };
 
-  if (errEl) errEl.classList.add('hidden');
-  if (btn) {
-    btn.disabled = true;
-    btn.textContent = 'Memverifikasi...';
-  }
+  /* ---------------- NAVIGASI ANTAR HALAMAN ---------------- */
+  window.navigateTo = async function (view, opts = {}) {
+    const role = window.getUserRole();
+    if (view === 'admin' && role !== 'Admin') view = 'dashboard';
+    if ((view === 'analytics' || view === 'leger') && role === 'Siswa') view = 'dashboard';
 
-  const res = await apiPost('login', { username: username, password: password }, { loaderText: 'Memverifikasi akun...' });
-
-  if (btn) {
-    btn.disabled = false;
-    btn.textContent = 'Masuk ke Portal LMS';
-  }
-
-  if (!res || res.status !== 'success') {
-    const msg = (res && res.message) || 'Login gagal. Periksa kembali username dan kata sandi.';
-    if (errEl) {
-      errEl.textContent = msg;
-      errEl.classList.remove('hidden');
+    window.AppState.currentView = view;
+    if (view === 'subject' && opts.subject) {
+      window.AppState.currentSubject = opts.subject;
     }
-    return;
-  }
 
-  saveSession(res.user, res.token);
-  showAppShell();
-  const loaded = await loadPortalData();
-  if (loaded) {
-    showToast('Selamat datang, ' + (res.user.nama || res.user.username) + '!', 'success');
-    navigateTo('dashboard');
-  }
-}
+    // Aktifkan section
+    document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
+    const targetSec = document.getElementById(`view-${view}`);
+    if (targetSec) targetSec.classList.add('active');
 
-async function trySSOLogin() {
-  const params      = new URLSearchParams(window.location.search);
-  const ssoUser     = params.get('sso_user') || params.get('username') || '';
-  const ssoToken    = params.get('sso_token') || '';
-  const directToken = params.get('lms_token') || params.get('token') || '';
+    // Aktifkan highlight sidebar
+    document.querySelectorAll('#sidebar-nav .nav-item[data-view]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.view === view);
+    });
+    window.renderSidebarSubjects();
 
-  if (!ssoUser && !directToken) return false;
+    // Perbarui Topbar
+    const meta = VIEW_META[view] || VIEW_META.dashboard;
+    const tEl  = document.getElementById('page-title');
+    const sEl  = document.getElementById('page-subtitle');
+    if (tEl) tEl.textContent = (view === 'subject' && window.AppState.currentSubject)
+      ? window.AppState.currentSubject
+      : meta.title;
+    if (sEl) sEl.textContent = (view === 'subject' && window.AppState.currentSubject)
+      ? `Ruang belajar terstruktur • ${meta.subtitle}`
+      : meta.subtitle;
 
-  // Bersihkan token sensitif dari URL bar agar tidak tersimpan di riwayat browser
-  try {
-    const cleanUrl = window.location.pathname + window.location.hash;
-    window.history.replaceState({}, document.title, cleanUrl);
-  } catch (e) {}
+    setMobileSidebar(false);
 
-  const ssoBox = document.getElementById('sso-status-box');
-  if (ssoBox) {
-    ssoBox.textContent = 'Memverifikasi sesi SSO SIMS...';
-    ssoBox.classList.remove('hidden');
-  }
-
-  const payload = directToken && !ssoUser
-    ? { token: directToken }
-    : { ssoUsername: ssoUser, ssoToken: ssoToken };
-
-  const res = await apiPost('verifySSO', payload, { loaderText: 'Memverifikasi SSO SIMS...' });
-  if (ssoBox) ssoBox.classList.add('hidden');
-
-  if (res && res.status === 'success' && res.token) {
-    saveSession(res.user, res.token);
-    showAppShell();
-    const loaded = await loadPortalData();
-    if (loaded) {
-      showToast('Berhasil masuk melalui SSO SIMS!', 'success');
-      navigateTo('dashboard');
-      return true;
+    // Panggil renderer modul
+    if (view === 'dashboard' && typeof window.renderDashboardView === 'function') {
+      await window.renderDashboardView();
+    } else if (view === 'subject' && typeof window.renderSubjectView === 'function') {
+      await window.renderSubjectView(window.AppState.currentSubject, opts.tab);
+    } else if (view === 'analytics' && typeof window.renderAnalyticsView === 'function') {
+      await window.renderAnalyticsView();
+    } else if (view === 'leger' && typeof window.renderLegerView === 'function') {
+      await window.renderLegerView();
+    } else if (view === 'rapor' && typeof window.renderRaporView === 'function') {
+      await window.renderRaporView(opts.nisn);
+    } else if (view === 'admin' && typeof window.renderAdminSubjectsView === 'function') {
+      await window.renderAdminSubjectsView();
+    } else if (targetSec && !targetSec.innerHTML.trim()) {
+      targetSec.innerHTML = `<div class="empty-state"><div class="empty-icon">${window.icon('compass', 26)}</div><h4>Modul sedang dimuat</h4><p>Pastikan seluruh file JavaScript pada folder <code>js/</code> sudah terpasang lengkap.</p></div>`;
     }
-  }
+  };
 
-  showLoginScreen((res && res.message) || 'Sesi SSO tidak valid. Silakan masuk manual.');
-  return false;
-}
-
-async function restoreStoredSession() {
-  let savedToken = null;
-  let savedUser  = null;
-  try {
-    savedToken = localStorage.getItem(STORAGE_KEYS.TOKEN);
-    savedUser  = parseJsonSafe(localStorage.getItem(STORAGE_KEYS.USER), null);
-  } catch (e) {}
-
-  if (!savedToken) {
-    showLoginScreen();
-    return false;
-  }
-
-  AppState.token = savedToken;
-  AppState.user  = savedUser;
-
-  const check = await apiPost('validateSession', { token: savedToken }, { loaderText: 'Memeriksa sesi login...' });
-  if (!check || check.status !== 'success') {
+  /* ---------------- LOGOUT (100% BEBAS MACET) ---------------- */
+  window.forceLogout = function (message = '') {
     clearSession();
-    showLoginScreen();
-    return false;
-  }
+    showLoginScreen(message);
+    if (message) window.toast(message, 'warning');
+  };
 
-  saveSession(Object.assign({}, savedUser || {}, check.user || {}), savedToken);
-  showAppShell();
-  const loaded = await loadPortalData();
-  if (loaded) {
-    navigateTo('dashboard');
-    return true;
-  }
-  return false;
-}
-
-async function handleLogout() {
-  const conf = await openConfirmModal({
-    title: 'Keluar dari LMS',
-    message: 'Apakah Anda yakin ingin keluar dari akun Anda?',
-    okText: 'Ya, Keluar',
-    okClass: 'btn-danger'
-  });
-  if (!conf.confirmed) return;
-
-  clearSession();
-  const passEl = document.getElementById('login-password');
-  if (passEl) passEl.value = '';
-  showLoginScreen();
-  showToast('Anda telah keluar dari Portal LMS.', 'info');
-}
-
-async function handleManualRefresh() {
-  const btn = document.getElementById('btn-refresh-portal');
-  if (btn) btn.disabled = true;
-
-  const ok = await loadPortalData({ loaderText: 'Memperbarui seluruh data LMS...' });
-  if (btn) btn.disabled = false;
-
-  if (ok) {
-    showToast('Data portal berhasil diperbarui!', 'success');
-    navigateTo(AppState.currentView);
-  }
-}
-
-// =========================================================================
-// 8. INISIALISASI SAAT HALAMAN SIAP
-// =========================================================================
-document.addEventListener('DOMContentLoaded', async () => {
-  // Pasang tema tersimpan
-  let savedTheme = 'light';
-  try { savedTheme = localStorage.getItem(STORAGE_KEYS.THEME) || 'light'; } catch (e) {}
-  applyTheme(savedTheme);
-
-  // Tombol tema
-  const btnThemeTop = document.getElementById('btn-theme-toggle');
-  const btnThemeLog = document.getElementById('btn-theme-login');
-  if (btnThemeTop) btnThemeTop.addEventListener('click', toggleTheme);
-  if (btnThemeLog) btnThemeLog.addEventListener('click', toggleTheme);
-
-  // Form login & toggle password
-  const loginForm = document.getElementById('login-form');
-  if (loginForm) loginForm.addEventListener('submit', handleManualLogin);
-
-  const togglePass = document.getElementById('btn-toggle-pass');
-  if (togglePass) {
-    togglePass.addEventListener('click', () => {
-      const inp = document.getElementById('login-password');
-      if (!inp) return;
-      const isHidden = inp.type === 'password';
-      inp.type = isHidden ? 'text' : 'password';
-      togglePass.textContent = isHidden ? '🙈' : '👁️';
+  async function handleLogoutClick() {
+    const ok = await window.confirmDialog({
+      title: 'Keluar dari Portal LMS',
+      message: 'Apakah Anda yakin ingin keluar dari akun ini?',
+      okText: 'Ya, Keluar',
+      okClass: 'btn-danger'
     });
+    if (!ok) return;
+    clearSession();
+    showLoginScreen('');
+    window.toast('Anda telah keluar dari portal.', 'info');
   }
 
-  // Sidebar mobile
-  const btnOpenSb  = document.getElementById('btn-open-sidebar');
-  const btnCloseSb = document.getElementById('btn-close-sidebar');
-  const backdropSb = document.getElementById('sidebar-backdrop');
-  if (btnOpenSb)  btnOpenSb.addEventListener('click', openSidebar);
-  if (btnCloseSb) btnCloseSb.addEventListener('click', closeSidebar);
-  if (backdropSb) backdropSb.addEventListener('click', closeSidebar);
+  /* ---------------- LOGIN SUBMIT ---------------- */
+  async function handleLoginSubmit(e) {
+    e.preventDefault();
+    const userIn = document.getElementById('login-username');
+    const passIn = document.getElementById('login-password');
+    const errEl  = document.getElementById('login-error');
+    const btn    = document.getElementById('login-btn');
 
-  // Delegasi klik navigasi sidebar
-  const nav = document.getElementById('sidebar-nav');
-  if (nav) {
-    nav.addEventListener('click', (e) => {
-      const viewBtn = e.target.closest('[data-nav-view]');
-      if (viewBtn) {
-        navigateTo(viewBtn.getAttribute('data-nav-view'));
-        return;
+    const username = (userIn && userIn.value || '').trim();
+    const password = (passIn && passIn.value || '').trim();
+
+    if (!username || !password) {
+      if (errEl) {
+        errEl.textContent = 'Username / NISN dan Kata Sandi wajib diisi.';
+        errEl.classList.remove('hidden');
       }
-      const subBtn = e.target.closest('[data-nav-subject]');
-      if (subBtn) {
-        openSubjectWorkspace(subBtn.getAttribute('data-nav-subject'), 'modul');
+      return;
+    }
+
+    if (errEl) errEl.classList.add('hidden');
+    if (btn) btn.disabled = true;
+
+    try {
+      const res = await window.apiPost('login', { username, password }, {
+        loadingText: 'Memverifikasi akun...',
+        silent: true
+      });
+      if (!res || res.status !== 'success') {
+        throw new Error((res && res.message) || 'Username atau kata sandi salah.');
+      }
+      saveSession(res.token || '', res.user || {});
+      showAppShell();
+      await window.refreshAllPortalData(false);
+      await window.navigateTo('dashboard');
+      window.toast(`Selamat datang, ${window.getUserName()}!`, 'success');
+      if (passIn) passIn.value = '';
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err.message || 'Gagal masuk ke server.';
+        errEl.classList.remove('hidden');
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  /* ---------------- INISIALISASI SAAT HALAMAN DIBUKA ---------------- */
+  async function bootstrap() {
+    // Tema tersimpan
+    window.applyTheme(localStorage.getItem(window.LMS_CONFIG.THEME_KEY) || 'light');
+
+    // Status lipat Ruang Mapel
+    const subjOpen = localStorage.getItem(window.LMS_CONFIG.SIDEBAR_SUBJ_KEY);
+    applySubjectsCollapse(subjOpen !== '0');
+
+    // Binding event UI global
+    const loginForm = document.getElementById('login-form');
+    if (loginForm) loginForm.addEventListener('submit', handleLoginSubmit);
+
+    const togglePw = document.getElementById('login-toggle-pw');
+    if (togglePw) {
+      togglePw.addEventListener('click', () => {
+        const pw = document.getElementById('login-password');
+        if (pw) pw.type = pw.type === 'password' ? 'text' : 'password';
+      });
+    }
+
+    const btnLogout = document.getElementById('btn-logout');
+    if (btnLogout) btnLogout.addEventListener('click', handleLogoutClick);
+
+    const btnOpen = document.getElementById('btn-open-sidebar');
+    if (btnOpen) btnOpen.addEventListener('click', () => setMobileSidebar(true));
+
+    const btnClose = document.getElementById('btn-close-sidebar');
+    if (btnClose) btnClose.addEventListener('click', () => setMobileSidebar(false));
+
+    const bd = document.getElementById('sidebar-backdrop');
+    if (bd) bd.addEventListener('click', () => setMobileSidebar(false));
+
+    const subjToggle = document.getElementById('sidebar-subjects-toggle');
+    if (subjToggle) {
+      subjToggle.addEventListener('click', () => {
+        const cur = subjToggle.getAttribute('aria-expanded') === 'true';
+        applySubjectsCollapse(!cur);
+      });
+    }
+
+    document.querySelectorAll('#sidebar-nav .nav-item[data-view]').forEach(btn => {
+      btn.addEventListener('click', () => window.navigateTo(btn.dataset.view));
+    });
+
+    const btnRefresh = document.getElementById('btn-refresh-data');
+    if (btnRefresh) {
+      btnRefresh.addEventListener('click', async () => {
+        await window.refreshAllPortalData(true);
+        await window.navigateTo(window.AppState.currentView, { subject: window.AppState.currentSubject });
+      });
+    }
+
+    const btnTheme = document.getElementById('btn-toggle-theme');
+    if (btnTheme) btnTheme.addEventListener('click', window.toggleTheme);
+
+    const modalClose = document.getElementById('modal-generic-close');
+    if (modalClose) modalClose.addEventListener('click', window.closeModal);
+
+    const modalOverlay = document.getElementById('modal-generic');
+    if (modalOverlay) {
+      modalOverlay.addEventListener('click', (e) => {
+        if (e.target === modalOverlay) window.closeModal();
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        window.closeModal();
+        setMobileSidebar(false);
       }
     });
+
+    // Cek SSO URL (?sso=...) dari Portal SIMS
+    const urlParams = new URLSearchParams(window.location.search);
+    const ssoToken = urlParams.get('sso') || urlParams.get('ssoToken');
+    if (ssoToken) {
+      try {
+        const res = await window.apiPost('verifySSO', { ssoToken, token: ssoToken }, {
+          loadingText: 'Memverifikasi akses SSO...',
+          silent: true
+        });
+        if (res && res.status === 'success' && res.user) {
+          saveSession(res.token || ssoToken, res.user);
+          // Bersihkan query SSO dari URL browser
+          urlParams.delete('sso');
+          urlParams.delete('ssoToken');
+          const cleanUrl = window.location.pathname + (urlParams.toString() ? '?' + urlParams.toString() : '');
+          window.history.replaceState({}, '', cleanUrl);
+          showAppShell();
+          await window.refreshAllPortalData(false);
+          await window.navigateTo('dashboard');
+          return;
+        }
+      } catch (err) {
+        console.warn('SSO verify failed:', err);
+      }
+    }
+
+    // Validasi sesi lokal
+    const stored = loadStoredSession();
+    if (!stored) {
+      showLoginScreen('');
+      return;
+    }
+
+    window.AppState.session = stored;
+    window.AppState.token = stored.token;
+    window.AppState.user = stored.user;
+
+    try {
+      const vRes = await window.apiPost('validateSession', { token: stored.token }, {
+        loadingText: 'Memulihkan sesi...',
+        silent: true
+      });
+      if (vRes && vRes.status === 'success') {
+        if (vRes.user) saveSession(vRes.token || stored.token, vRes.user);
+        showAppShell();
+        await window.refreshAllPortalData(false);
+        await window.navigateTo('dashboard');
+      } else {
+        clearSession();
+        showLoginScreen('Sesi Anda sudah berakhir. Silakan masuk kembali.');
+      }
+    } catch {
+      // Jika gagal jaringan sementara, tetap arahkan ke login aman
+      showLoginScreen('Tidak dapat memverifikasi sesi ke server. Silakan masuk kembali.');
+    }
   }
 
-  // Tombol muat ulang & keluar
-  const btnRefresh = document.getElementById('btn-refresh-portal');
-  const btnLogout  = document.getElementById('btn-logout');
-  if (btnRefresh) btnRefresh.addEventListener('click', handleManualRefresh);
-  if (btnLogout)  btnLogout.addEventListener('click', handleLogout);
-
-  // Urutan boot: 1) Cek SSO dari SIMS -> 2) Cek sesi tersimpan -> 3) Tampilkan login
-  const viaSSO = await trySSOLogin();
-  if (!viaSSO) {
-    await restoreStoredSession();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrap);
+  } else {
+    bootstrap();
   }
-});
+})();
