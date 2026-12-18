@@ -326,12 +326,14 @@
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <strong style="font-size:15px;">Topik ${tIdx + 1}: ${window.esc(t.judul)}</strong>
                   <span class="badge ${t.modeUrutan === 'Berurutan' ? 'badge-warning' : 'badge-neutral'}">${window.esc(t.modeUrutan)}</span>
+                  ${t.isActive === false ? `<span class="badge badge-danger">Nonaktif</span>` : ''}
                   ${t.studentProgress ? `<span class="badge badge-success">${t.studentProgress.done}/${t.studentProgress.total} selesai</span>` : ''}
                 </div>
                 ${t.deskripsi ? `<div class="text-muted mt-1" style="font-size:13.5px;">${window.esc(t.deskripsi)}</div>` : ''}
               </div>
               ${canEdit ? `
                 <div class="btn-group">
+                  <button type="button" class="btn ${t.isActive !== false ? 'btn-outline' : 'btn-success'} btn-xs" data-act="toggle-status" data-target-type="TOPIK" data-target-id="${window.esc(t.topikId)}" data-next-active="${t.isActive === false ? '1' : '0'}" title="${t.isActive === false ? 'Aktifkan topik untuk siswa' : 'Nonaktifkan topik sementara'}">${t.isActive === false ? 'Aktifkan' : 'Nonaktifkan'}</button>
                   <button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-topik-id="${window.esc(t.topikId)}" data-item-type="LKPD" data-scope="MODUL">${window.icon('plus', 12)} LKPD / Aktivitas</button>
                   <button type="button" class="btn btn-ghost btn-xs" data-act="edit-topik" data-topik-id="${window.esc(t.topikId)}" title="Edit Topik">${window.icon('edit', 14)}</button>
                   <button type="button" class="btn btn-ghost btn-xs" data-act="del-topik" data-topik-id="${window.esc(t.topikId)}" title="Arsipkan Topik" style="color:var(--danger-text);">${window.icon('trash', 14)}</button>
@@ -407,6 +409,7 @@
                 <h3 style="font-size:18px;font-weight:800;">${window.esc(m.judul)}</h3>
                 <span class="badge badge-neutral">${window.esc(m.semester)} ${window.esc(m.tahunAjaran)}</span>
                 <span class="badge ${m.modeUrutan === 'Berurutan' ? 'badge-warning' : 'badge-info'}">${m.modeUrutan === 'Berurutan' ? 'Alur Berurutan' : 'Alur Bebas'}</span>
+                ${m.isActive === false ? `<span class="badge badge-danger">BAB Nonaktif</span>` : ''}
                 ${st && st.locked ? `<span class="badge badge-danger">${window.icon('lock', 12)} Terkunci</span>` : ''}
                 ${st && st.completed ? `<span class="badge badge-success">${window.icon('checkCircle', 12)} Selesai</span>` : ''}
               </div>
@@ -425,6 +428,7 @@
                   <div class="progress-track"><div class="progress-fill" style="width:${st.progressPct}%;"></div></div>
                 </div>` : ''}
               ${canEdit ? `
+                <button type="button" class="btn ${m.isActive !== false ? 'btn-outline' : 'btn-success'} btn-xs" data-act="toggle-status" data-target-type="MODUL" data-target-id="${window.esc(m.modulId)}" data-next-active="${m.isActive === false ? '1' : '0'}" title="${m.isActive === false ? 'Aktifkan BAB untuk siswa' : 'Nonaktifkan BAB sementara'}">${m.isActive === false ? 'Aktifkan BAB' : 'Nonaktifkan'}</button>
                 <button type="button" class="btn btn-outline btn-xs" data-act="add-topik" data-modul-id="${window.esc(m.modulId)}">${window.icon('plus', 13)} Topik</button>
                 <button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-scope="MODUL">${window.icon('plus', 13)} Aktivitas</button>
                 <button type="button" class="btn btn-ghost btn-xs" data-act="edit-modul" data-modul-id="${window.esc(m.modulId)}" title="Edit Modul">${window.icon('edit', 14)}</button>
@@ -535,6 +539,7 @@
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <strong style="font-size:15px;">${window.esc(it.judul)}</strong>
               <span class="badge ${meta.badge}">${meta.label}</span>
+              ${!isStudent && it.isActive === false ? `<span class="badge badge-danger">Nonaktif</span>` : ''}
               ${modeBadge}
               ${it.refId ? `<span class="badge badge-neutral" title="ID Katalog Terhubung">${window.esc(it.refId)}</span>` : ''}
               ${statusBadge}
@@ -543,7 +548,7 @@
             </div>
             ${it.deskripsi ? `<div class="text-muted mt-1" style="font-size:13.5px;">${window.esc(it.deskripsi)}</div>` : ''}
             ${st && st.lockReason ? `<div style="font-size:13px;color:var(--danger-text);font-weight:700;margin-top:4px;">${window.esc(st.lockReason)}</div>` : ''}
-            ${(it.startAt || it.endAt) ? `<div class="text-soft" style="font-size:12.5px;margin-top:3px;">Jadwal: ${window.esc(it.startReadable)} s.d. ${window.esc(it.endReadable)}</div>` : ''}
+            ${(it.startAt || it.endAt) && (it.scope === 'SAS' || it.itemType === 'SUMATIF_MODUL' || it.itemType === 'SAS' || it.itemType === 'REMEDIAL_SAS') ? `<div class="text-soft" style="font-size:12.5px;margin-top:3px;">Jadwal: ${window.esc(it.startReadable)} s.d. ${window.esc(it.endReadable)}</div>` : ''}
           </div>
         </div>
 
@@ -577,6 +582,7 @@
               <button type="button" class="btn btn-outline btn-xs" data-act="open-sumatif-analytics" data-subject="${window.esc(it.subject || '')}" data-ref-id="${window.esc(it.refId)}" title="Lihat Analisis Butir &amp; TP">${window.icon('chart', 13)} Analitik</button>
             ` : ''}
             ${canEdit ? `
+              <button type="button" class="btn ${it.isActive !== false ? 'btn-outline' : 'btn-success'} btn-xs" data-act="toggle-status" data-target-type="ITEM" data-target-id="${window.esc(it.itemId)}" data-next-active="${it.isActive === false ? '1' : '0'}" title="${it.isActive === false ? 'Aktifkan aktivitas untuk siswa' : 'Nonaktifkan sementara'}">${it.isActive === false ? 'Aktifkan' : 'Nonaktifkan'}</button>
               <button type="button" class="btn btn-ghost btn-xs" data-act="edit-item" data-item-id="${window.esc(it.itemId)}" title="Edit Aktivitas">${window.icon('edit', 14)}</button>
               <button type="button" class="btn btn-ghost btn-xs" data-act="del-item" data-item-id="${window.esc(it.itemId)}" title="Hapus Aktivitas" style="color:var(--danger-text);">${window.icon('trash', 14)}</button>
             ` : ''}
@@ -745,6 +751,16 @@
     if (!ws) return;
 
     if (act === 'reload-ws') return window.renderSubjectView(ws.subject);
+    if (act === 'toggle-status') {
+      const nextActive = data.nextActive === '1';
+      await window.apiPost('toggleLmsStatus', {
+        targetType: data.targetType,
+        targetId: data.targetId,
+        isActive: nextActive
+      }, { loadingText: nextActive ? 'Mengaktifkan...' : 'Menonaktifkan...' });
+      window.toast(nextActive ? 'Berhasil diaktifkan untuk siswa.' : 'Berhasil dinonaktifkan (disembunyikan dari siswa).', 'success');
+      return window.renderSubjectView(ws.subject);
+    }
     if (act === 'add-modul') return openModulModal(null);
     if (act === 'edit-modul') return openModulModal(findModulById(data.modulId));
     if (act === 'dup-modul') return openDuplicateModulModal(findModulById(data.modulId));
@@ -909,9 +925,15 @@
               </select>
             </div>
           </div>
-          <div class="form-row">
+          <div class="form-row-3">
             <div class="form-group"><label>Mulai (WIB)</label><input id="m-start" type="datetime-local" value="${window.esc(mod?.startAt || '')}" /></div>
             <div class="form-group"><label>Batas Waktu (WIB)</label><input id="m-end" type="datetime-local" value="${window.esc(mod?.endAt || '')}" /></div>
+            <div class="form-group"><label>Status BAB</label>
+              <select id="m-active">
+                <option value="1" ${(!mod || mod.isActive !== false) ? 'selected' : ''}>Aktif (Tampil untuk Siswa)</option>
+                <option value="0" ${mod && mod.isActive === false ? 'selected' : ''}>Nonaktif (Sembunyikan)</option>
+              </select>
+            </div>
           </div>
           <div class="form-group"><label>Tata Cara Pengerjaan</label><textarea id="m-tata" rows="2">${window.esc(mod?.tataCara || '')}</textarea></div>
           <div class="form-group"><label>Tujuan Pembelajaran</label><textarea id="m-tp" rows="2">${window.esc(mod?.tujuanPembelajaran || '')}</textarea></div>
@@ -939,7 +961,8 @@
             materiPokok: body.querySelector('#m-pokok').value.trim(),
             startAt: body.querySelector('#m-start').value,
             endAt: body.querySelector('#m-end').value,
-            modeUrutan: body.querySelector('#m-mode').value
+            modeUrutan: body.querySelector('#m-mode').value,
+            isActive: body.querySelector('#m-active').value === '1'
           }, { loadingText: 'Menyimpan modul...' });
           window.closeModal();
           window.toast('Modul berhasil disimpan!', 'success');
@@ -992,14 +1015,12 @@
       bodyHtml: `
         <div class="form-group"><label>Judul Topik *</label><input id="tpk-judul" type="text" value="${window.esc(topik?.judul || '')}" placeholder="Contoh: Topik 1 — Nilai Tempat Bilangan" required /></div>
         <div class="form-group"><label>Deskripsi</label><textarea id="tpk-desk" rows="2" placeholder="Ringkasan materi atau instruksi topik">${window.esc(topik?.deskripsi || '')}</textarea></div>
-        <div class="form-row">
+        <div class="form-row-3">
           <div class="form-group"><label>Urutan</label><input id="tpk-urut" type="number" min="1" value="${topik?.urutan || 1}" /></div>
           <div class="form-group"><label>Mode Urutan</label><select id="tpk-mode"><option value="Berurutan" ${(!topik || topik.modeUrutan === 'Berurutan') ? 'selected' : ''}>Berurutan</option><option value="Bebas" ${topik?.modeUrutan === 'Bebas' ? 'selected' : ''}>Bebas</option></select></div>
+          <div class="form-group"><label>Status Topik</label><select id="tpk-active"><option value="1" ${(!topik || topik.isActive !== false) ? 'selected' : ''}>Aktif (Tampil ke Siswa)</option><option value="0" ${topik && topik.isActive === false ? 'selected' : ''}>Nonaktif (Sembunyikan)</option></select></div>
         </div>
-        <div class="form-row">
-          <div class="form-group"><label>Mulai (WIB)</label><input id="tpk-start" type="datetime-local" value="${window.esc(topik?.startAt || '')}" /></div>
-          <div class="form-group"><label>Batas (WIB)</label><input id="tpk-end" type="datetime-local" value="${window.esc(topik?.endAt || '')}" /></div>
-        </div>`,
+        <div class="alert-info" style="font-size:13.5px;">Jadwal aktif topik otomatis mengikuti jadwal <strong>Modul / BAB induk</strong> dan terbuka bertahap setelah aktivitas sebelumnya selesai.</div>`,
       footerHtml: `<button type="button" class="btn btn-ghost" onclick="window.closeModal()">Batal</button><button type="button" class="btn btn-primary" id="btn-save-topik">Simpan Topik</button>`,
       onOpen: (body, foot) => {
         foot.querySelector('#btn-save-topik').onclick = async () => {
@@ -1011,9 +1032,10 @@
             urutan: Number(body.querySelector('#tpk-urut').value || 1),
             judul,
             deskripsi: body.querySelector('#tpk-desk').value.trim(),
-            startAt: body.querySelector('#tpk-start').value,
-            endAt: body.querySelector('#tpk-end').value,
-            modeUrutan: body.querySelector('#tpk-mode').value
+            startAt: '',
+            endAt: '',
+            modeUrutan: body.querySelector('#tpk-mode').value,
+            isActive: body.querySelector('#tpk-active').value === '1'
           }, { loadingText: 'Menyimpan topik...' });
           window.closeModal();
           window.toast('Topik tersimpan!', 'success');
@@ -1094,7 +1116,7 @@
               <button type="button" class="btn btn-primary btn-sm" id="btn-launch-quiz-builder">${window.icon('spark', 14)} ${qCount ? 'Edit Soal Kuis' : 'Susun Soal Kuis'}</button>
             </div>
           </div>
-          <div class="text-muted" style="font-size:13px;">Guru dapat menulis soal langsung atau tempel massal (copy-paste) dari Word/AI di Editor Kuis.</div>
+          <div class="text-muted" style="font-size:13px;">Guru dapat menulis soal langsung, mengunduh &amp; mengunggah <strong>Template Excel (.xlsx)</strong> (PG &amp; Benar/Salah), atau tempel teks di Editor Kuis.</div>
         </div>
 
         <div id="it-viewmode-wrap" class="form-group hidden">
@@ -1135,16 +1157,28 @@
           </select>
         </div>
 
-        <div class="form-row-3">
-          <div class="form-group"><label>Aturan Kunci</label>
-            <select id="it-lock">
-              <option value="BEBAS" ${(item?.lockRule || 'BEBAS') === 'BEBAS' ? 'selected' : ''}>BEBAS</option>
-              <option value="SELESAI_SEBELUMNYA" ${item?.lockRule === 'SELESAI_SEBELUMNYA' ? 'selected' : ''}>Selesai Sebelumnya</option>
-              <option value="TUNTAS_KKTP" ${item?.lockRule === 'TUNTAS_KKTP' ? 'selected' : ''}>Tuntas KKTP Sebelumnya</option>
+        <div class="form-row">
+          <div class="form-group"><label>Status Aktivitas</label>
+            <select id="it-active">
+              <option value="1" ${(!item || item.isActive !== false) ? 'selected' : ''}>Aktif (Tampil untuk Siswa)</option>
+              <option value="0" ${item && item.isActive === false ? 'selected' : ''}>Nonaktif (Sembunyikan Sementara)</option>
             </select>
           </div>
+          <div class="form-group"><label>Aturan Akses / Kunci Tahap</label>
+            <select id="it-lock">
+              <option value="BEBAS" ${(item?.lockRule || 'BEBAS') === 'BEBAS' ? 'selected' : ''}>Otomatis Ikuti Urutan BAB / Topik</option>
+              <option value="SELESAI_SEBELUMNYA" ${item?.lockRule === 'SELESAI_SEBELUMNYA' ? 'selected' : ''}>Wajib Selesai Sebelumnya</option>
+              <option value="TUNTAS_KKTP" ${item?.lockRule === 'TUNTAS_KKTP' ? 'selected' : ''}>Wajib Tuntas KKTP Sebelumnya</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="it-sched-wrap" class="form-row hidden">
           <div class="form-group"><label>Mulai (WIB)</label><input id="it-start" type="datetime-local" value="${window.esc(item?.startAt || '')}" /></div>
           <div class="form-group"><label>Batas Waktu (WIB)</label><input id="it-end" type="datetime-local" value="${window.esc(item?.endAt || '')}" /></div>
+        </div>
+        <div id="it-inherit-sched" class="alert-info hidden" style="margin-bottom:14px;font-size:13.5px;">
+          Jadwal aktivitas ini <strong>otomatis mengikuti jadwal Modul / BAB induk</strong>, dan dapat diaktifkan/nonaktifkan atau terbuka bertahap setelah aktivitas sebelumnya selesai.
         </div>
 
         <div class="form-group"><label>Deskripsi / Petunjuk</label><textarea id="it-desk" rows="2">${window.esc(item?.deskripsi || '')}</textarea></div>`,
@@ -1165,6 +1199,8 @@
         const quizBWrap = body.querySelector('#it-quiz-builder-wrap');
         const viewWrp   = body.querySelector('#it-viewmode-wrap');
         const viewSel   = body.querySelector('#it-viewmode');
+        const schedWrap = body.querySelector('#it-sched-wrap');
+        const inhSched  = body.querySelector('#it-inherit-sched');
 
         const populateTopics = () => {
           if (!modSel || !topSel) return;
@@ -1181,6 +1217,7 @@
           const needSum  = ['SUMATIF_MODUL', 'REMEDIAL_MODUL', 'SAS', 'REMEDIAL_SAS'].includes(t) || (t === 'ASESMEN_AWAL' && !isNativeQuiz);
           const isLinkedPost = t === 'REMEDIAL_MODUL' || t === 'REMEDIAL_SAS' || t === 'PENGAYAAN_MODUL';
           const showViewMode = (t === 'MATERI') || (t === 'PENGAYAAN_MODUL' && !isNativeQuiz);
+          const hasOwnSchedule = scope === 'SAS' || t === 'SUMATIF_MODUL' || t === 'SAS' || t === 'REMEDIAL_SAS';
 
           quizBox.classList.toggle('hidden', !supportsQuiz);
           quizBWrap.classList.toggle('hidden', !isNativeQuiz);
@@ -1188,6 +1225,8 @@
           linkWrp.classList.toggle('hidden', !isLinkedPost);
           refWrap.classList.toggle('hidden', !(needLkpd || needSum));
           urlRow.classList.toggle('hidden', isNativeQuiz);
+          schedWrap.classList.toggle('hidden', !hasOwnSchedule);
+          inhSched.classList.toggle('hidden', hasOwnSchedule);
 
           if (needLkpd) {
             refSel.innerHTML = `<option value="">— Pilih dari Katalog LKPD —</option>` +
@@ -1238,6 +1277,7 @@
             startAt: body.querySelector('#it-start').value,
             endAt: body.querySelector('#it-end').value,
             lockRule: body.querySelector('#it-lock').value,
+            isActive: body.querySelector('#it-active').value === '1',
             config: { ...itemConfig, quizMode: 'NATIVE' }
           };
           window.openQuizBuilderModal({
@@ -1271,6 +1311,7 @@
             finalConfig.viewMode = viewSel.value;
           }
 
+          const hasOwnSchedule = scope === 'SAS' || t === 'SUMATIF_MODUL' || t === 'SAS' || t === 'REMEDIAL_SAS';
           await window.apiPost('saveItem', {
             itemId: item?.itemId || '',
             scope,
@@ -1290,9 +1331,10 @@
             remedialPolicy: body.querySelector('#it-rempol').value,
             linkedItemId: body.querySelector('#it-link').value,
             coveredModulIds: covered,
-            startAt: body.querySelector('#it-start').value,
-            endAt: body.querySelector('#it-end').value,
+            startAt: hasOwnSchedule ? body.querySelector('#it-start').value : '',
+            endAt: hasOwnSchedule ? body.querySelector('#it-end').value : '',
             lockRule: body.querySelector('#it-lock').value,
+            isActive: body.querySelector('#it-active').value === '1',
             minReadSec: 0,
             config: finalConfig
           }, { loadingText: 'Menyimpan aktivitas...' });

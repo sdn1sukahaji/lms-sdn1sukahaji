@@ -207,6 +207,147 @@
     return questions;
   }
 
+  /* -------- Helper Unduh Template & Impor Soal Kuis Excel (.xlsx) -------- */
+  function ensureXlsxLoaded() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      sc.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error('Library Excel tidak tersedia.'));
+      sc.onerror = () => reject(new Error('Gagal memuat library Excel dari CDN. Periksa koneksi internet Anda.'));
+      document.head.appendChild(sc);
+    });
+  }
+
+  async function downloadQuizExcelTemplate() {
+    const XLSX = await ensureXlsxLoaded();
+    const rows = [
+      {
+        No: 1,
+        Tipe_Soal: 'PG',
+        Pertanyaan: 'Lambang sila pertama Pancasila adalah...',
+        Opsi_A: 'Rantai',
+        Opsi_B: 'Bintang',
+        Opsi_C: 'Pohon Beringin',
+        Opsi_D: 'Kepala Banteng',
+        Kunci_Jawaban: 'B',
+        Pembahasan: 'Sila pertama Ketuhanan Yang Maha Esa dilambangkan dengan bintang emas.'
+      },
+      {
+        No: 2,
+        Tipe_Soal: 'PG',
+        Pertanyaan: 'Hasil penjumlahan 7 + 5 adalah... (contoh 3 pilihan untuk kelas rendah)',
+        Opsi_A: '11',
+        Opsi_B: '12',
+        Opsi_C: '13',
+        Opsi_D: '',
+        Kunci_Jawaban: 'B',
+        Pembahasan: '7 + 5 = 12.'
+      },
+      {
+        No: 3,
+        Tipe_Soal: 'BS',
+        Pertanyaan: 'Bendera negara Indonesia berwarna merah dan putih.',
+        Opsi_A: 'Benar',
+        Opsi_B: 'Salah',
+        Opsi_C: '',
+        Opsi_D: '',
+        Kunci_Jawaban: 'Benar',
+        Pembahasan: 'Merah berarti berani dan putih berarti suci.'
+      },
+      {
+        No: 4,
+        Tipe_Soal: 'BS',
+        Pertanyaan: 'Matahari terbit dari sebelah barat.',
+        Opsi_A: 'Benar',
+        Opsi_B: 'Salah',
+        Opsi_C: '',
+        Opsi_D: '',
+        Kunci_Jawaban: 'Salah',
+        Pembahasan: 'Matahari terbit dari sebelah timur dan terbenam di barat.'
+      }
+    ];
+
+    const wsSoal = XLSX.utils.json_to_sheet(rows, {
+      header: ['No', 'Tipe_Soal', 'Pertanyaan', 'Opsi_A', 'Opsi_B', 'Opsi_C', 'Opsi_D', 'Kunci_Jawaban', 'Pembahasan']
+    });
+    wsSoal['!cols'] = [
+      { wch: 5 },  // No
+      { wch: 11 }, // Tipe_Soal
+      { wch: 48 }, // Pertanyaan
+      { wch: 22 }, // Opsi_A
+      { wch: 22 }, // Opsi_B
+      { wch: 22 }, // Opsi_C
+      { wch: 22 }, // Opsi_D
+      { wch: 15 }, // Kunci_Jawaban
+      { wch: 42 }  // Pembahasan
+    ];
+
+    const guideRows = [
+      { Kolom: 'No', Keterangan: 'Nomor urut soal (1, 2, 3, ...)' },
+      { Kolom: 'Tipe_Soal', Keterangan: 'Isi "PG" untuk Pilihan Ganda atau "BS" (atau "Benar/Salah") untuk soal Benar/Salah' },
+      { Kolom: 'Pertanyaan', Keterangan: 'Wajib diisi. Tulis kalimat pertanyaan atau pernyataan dengan jelas untuk siswa SD.' },
+      { Kolom: 'Opsi_A & Opsi_B', Keterangan: 'Untuk PG wajib diisi. Untuk BS bisa diisi "Benar" & "Salah" atau dikosongkan (otomatis Benar/Salah).' },
+      { Kolom: 'Opsi_C & Opsi_D', Keterangan: 'Diisi untuk soal PG (boleh kosong jika PG hanya 3 pilihan A-C). Dikosongkan untuk soal BS.' },
+      { Kolom: 'Kunci_Jawaban', Keterangan: 'Untuk PG isi A / B / C / D. Untuk BS isi Benar / Salah (atau A / B).' },
+      { Kolom: 'Pembahasan', Keterangan: 'Opsional. Muncul setelah siswa selesai mengerjakan kuis (jika diaktifkan guru).' }
+    ];
+    const wsGuide = XLSX.utils.json_to_sheet(guideRows);
+    wsGuide['!cols'] = [{ wch: 20 }, { wch: 76 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, wsSoal, 'Soal_Kuis');
+    XLSX.utils.book_append_sheet(wb, wsGuide, 'Petunjuk_Pengisian');
+    XLSX.writeFile(wb, 'Template_Soal_Kuis_Asesmen_Awal_LMS.xlsx');
+  }
+
+  function parseQuizExcelRows(rawRows) {
+    const questions = [];
+    (rawRows || []).forEach(raw => {
+      const row = {};
+      Object.keys(raw || {}).forEach(k => {
+        row[String(k).trim().toLowerCase().replace(/[^a-z0-9]/g, '')] = raw[k];
+      });
+
+      const qText = String(row.pertanyaan ?? row.soal ?? row.question ?? row.tekssoal ?? '').trim();
+      if (!qText) return;
+
+      const rawTipe = String(row.tipesoal ?? row.tipe ?? row.jenis ?? row.type ?? '').trim().toUpperCase();
+      const opA = String(row.opsia ?? row.pilihana ?? row.a ?? '').trim();
+      const opB = String(row.opsib ?? row.pilihanb ?? row.b ?? '').trim();
+      const opC = String(row.opsic ?? row.pilihanc ?? row.c ?? '').trim();
+      const opD = String(row.opsid ?? row.pilihand ?? row.d ?? '').trim();
+      const rawKey = String(row.kuncijawaban ?? row.kunci ?? row.jawaban ?? row.answer ?? '').trim();
+      const keyUp  = rawKey.toUpperCase();
+      const exp    = String(row.pembahasan ?? row.penjelasan ?? row.explanation ?? '').trim();
+
+      const explicitBS = /^(BS|B\/S|BENAR\/SALAH|BENAR\s*SALAH|TRUE\/FALSE|TF)$/i.test(rawTipe);
+      const inferredBS = !rawTipe && !opC && !opD && (/^(BENAR|SALAH|TRUE|FALSE)$/i.test(keyUp) || (/^BENAR$/i.test(opA) && /^SALAH$/i.test(opB)));
+      const isBS = explicitBS || inferredBS;
+
+      if (isBS) {
+        const options = [opA || 'Benar', opB || 'Salah'];
+        let ans = 0;
+        if (/^(B|2|SALAH|FALSE|TIDAK|S)$/i.test(keyUp)) ans = 1;
+        else if (/^(A|1|BENAR|TRUE|YA|BETUL)$/i.test(keyUp)) ans = 0;
+        questions.push({ q: qText, type: 'BS', options, answer: ans, explanation: exp });
+      } else {
+        const options = [opA, opB, opC, opD].filter(Boolean);
+        if (options.length < 2) return;
+        let ans = 0;
+        const letterIdx = { A: 0, B: 1, C: 2, D: 3, '1': 0, '2': 1, '3': 2, '4': 3 };
+        if (Object.prototype.hasOwnProperty.call(letterIdx, keyUp) && letterIdx[keyUp] < options.length) {
+          ans = letterIdx[keyUp];
+        } else if (rawKey) {
+          const hitIdx = options.findIndex(o => o.trim().toUpperCase() === keyUp);
+          if (hitIdx >= 0) ans = hitIdx;
+        }
+        questions.push({ q: qText, type: 'PG', options, answer: ans, explanation: exp });
+      }
+    });
+    return questions;
+  }
+
   /* =========================================================================
      3. BUILDER KUIS CANGGIH & MUDAH (UNTUK GURU)
      ========================================================================= */
@@ -232,13 +373,14 @@
       : [{ q: '', type: 'PG', options: ['', '', '', ''], answer: 0, explanation: '' }];
 
     let activeTab = 'visual';
+    let parsedExcelQuestions = [];
 
     window.openModal({
       title: `✨ ${title}`,
       size: 'lg',
       bodyHtml: `
         <div class="alert-info" style="margin-bottom:14px;">
-          Susun soal dengan klik langsung atau gunakan tab <strong>⚡ Impor Cepat</strong> untuk menempel banyak soal sekaligus dari Word / Gemini / ChatGPT.
+          Susun soal langsung, atau unduh <strong>Template Excel (.xlsx)</strong> untuk diisi oleh guru (mendukung soal <strong>Pilihan Ganda</strong> &amp; <strong>Benar/Salah</strong>) lalu unggah kembali ke sini.
         </div>
 
         <div class="form-row-3" style="background:var(--surface-2);padding:12px 14px;border-radius:12px;border:1px solid var(--border);margin-bottom:14px;">
@@ -270,7 +412,8 @@
 
         <div class="tabs-bar" style="margin-bottom:14px;">
           <button type="button" class="tab-btn active" data-qb-tab="visual">📝 Editor Soal (<span id="qb-cnt">${questions.length}</span>)</button>
-          <button type="button" class="tab-btn" data-qb-tab="bulk">⚡ Impor Cepat (Tempel Soal)</button>
+          <button type="button" class="tab-btn" data-qb-tab="excel">📊 Impor Excel (.xlsx)</button>
+          <button type="button" class="tab-btn" data-qb-tab="bulk">⚡ Tempel Teks</button>
         </div>
 
         <div id="qb-panel-visual">
@@ -278,6 +421,34 @@
           <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
             <button type="button" class="btn btn-outline btn-sm" id="qb-add-pg">${window.icon('plus', 14)} Tambah Pilihan Ganda</button>
             <button type="button" class="btn btn-outline btn-sm" id="qb-add-bs">${window.icon('plus', 14)} Tambah Benar / Salah</button>
+          </div>
+        </div>
+
+        <div id="qb-panel-excel" class="hidden">
+          <div style="display:grid;gap:14px;background:var(--surface-2);border:1.5px solid var(--border);border-radius:14px;padding:18px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div>
+                <strong style="font-size:15px;">Langkah 1: Unduh Template Excel Resmi</strong>
+                <div class="text-muted" style="font-size:13.5px;margin-top:2px;">Sudah berisi contoh soal <strong>PG</strong> (3–4 opsi) &amp; <strong>Benar/Salah (BS)</strong> beserta petunjuk pengisian.</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="qb-dl-template">${window.icon('download', 15)} Unduh Template (.xlsx)</button>
+            </div>
+
+            <hr style="border:0;border-top:1px solid var(--border);margin:0;" />
+
+            <div>
+              <strong style="font-size:15px;">Langkah 2: Unggah File Excel yang Sudah Diisi</strong>
+              <div class="text-muted" style="font-size:13.5px;margin:2px 0 10px;">Mendukung format <code>.xlsx</code>, <code>.xls</code>, atau <code>.csv</code> dengan sheet <code>Soal_Kuis</code>.</div>
+              <input id="qb-excel-file" type="file" accept=".xlsx,.xls,.csv" style="padding:10px;background:var(--surface);border:1.5px dashed var(--border-strong);border-radius:12px;width:100%;cursor:pointer;" />
+            </div>
+
+            <div id="qb-excel-preview" class="hidden" style="background:var(--surface);border:1.5px solid var(--primary);border-radius:12px;padding:14px;">
+              <div id="qb-excel-status" style="font-weight:700;font-size:14.5px;margin-bottom:10px;"></div>
+              <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" id="qb-excel-append">➕ Tambahkan ke Daftar Soal</button>
+                <button type="button" class="btn btn-outline btn-sm" id="qb-excel-replace">🔄 Ganti Semua Soal dengan Excel Ini</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -376,8 +547,63 @@ Kunci: A"></textarea>
           activeTab = tab;
           body.querySelectorAll('[data-qb-tab]').forEach(b => b.classList.toggle('active', b.dataset.qbTab === tab));
           body.querySelector('#qb-panel-visual').classList.toggle('hidden', tab !== 'visual');
+          body.querySelector('#qb-panel-excel').classList.toggle('hidden', tab !== 'excel');
           body.querySelector('#qb-panel-bulk').classList.toggle('hidden', tab !== 'bulk');
         };
+
+        body.querySelector('#qb-dl-template').onclick = async () => {
+          try {
+            await downloadQuizExcelTemplate();
+            window.toast('Template Excel soal kuis berhasil diunduh!', 'success');
+          } catch (err) {
+            window.toast(err.message || 'Gagal membuat template Excel.', 'error');
+          }
+        };
+
+        const excelInput = body.querySelector('#qb-excel-file');
+        const excelPrev  = body.querySelector('#qb-excel-preview');
+        const excelStat  = body.querySelector('#qb-excel-status');
+
+        excelInput.addEventListener('change', async () => {
+          const file = excelInput.files && excelInput.files[0];
+          parsedExcelQuestions = [];
+          excelPrev.classList.add('hidden');
+          if (!file) return;
+          try {
+            const XLSX = await ensureXlsxLoaded();
+            const buf  = await file.arrayBuffer();
+            const wb   = XLSX.read(buf, { type: 'array' });
+            const ws   = wb.Sheets['Soal_Kuis'] || wb.Sheets[wb.SheetNames[0]];
+            const rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            parsedExcelQuestions = parseQuizExcelRows(rawRows);
+            if (!parsedExcelQuestions.length) {
+              return window.toast('Belum ada soal valid di file Excel. Pastikan kolom Pertanyaan, Opsi_A, Opsi_B, dan Kunci_Jawaban terisi.', 'warning');
+            }
+            const pgCnt = parsedExcelQuestions.filter(x => x.type === 'PG').length;
+            const bsCnt = parsedExcelQuestions.filter(x => x.type === 'BS').length;
+            excelStat.innerHTML = `✅ Siap diimpor: <strong>${parsedExcelQuestions.length} soal</strong> (${pgCnt} Pilihan Ganda &bull; ${bsCnt} Benar/Salah) dari <code>${window.esc(file.name)}</code>`;
+            excelPrev.classList.remove('hidden');
+          } catch (err) {
+            window.toast('Gagal membaca file Excel: ' + (err.message || 'Format tidak valid'), 'error');
+          }
+        });
+
+        const applyExcelImport = (replaceAll) => {
+          if (!parsedExcelQuestions.length) return window.toast('Pilih file Excel soal terlebih dahulu.', 'warning');
+          syncDomToState();
+          if (replaceAll) {
+            questions = parsedExcelQuestions.map(x => ({ ...x, options: x.options.slice() }));
+          } else {
+            if (questions.length === 1 && !questions[0].q.trim()) questions = [];
+            questions = questions.concat(parsedExcelQuestions.map(x => ({ ...x, options: x.options.slice() })));
+          }
+          renderQuestions();
+          switchTab('visual');
+          window.toast(`Berhasil mengimpor ${parsedExcelQuestions.length} soal dari Excel!`, 'success');
+        };
+
+        body.querySelector('#qb-excel-append').onclick = () => applyExcelImport(false);
+        body.querySelector('#qb-excel-replace').onclick = () => applyExcelImport(true);
 
         body.querySelectorAll('[data-qb-tab]').forEach(btn => {
           btn.onclick = () => {
