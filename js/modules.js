@@ -10,8 +10,9 @@
     ASESMEN_AWAL:   { label: 'Asesmen Awal',     icon: 'compass',     bg: 'var(--info-soft)',    color: 'var(--info-text)',    badge: 'badge-info' },
     MATERI:         { label: 'Materi Belajar',   icon: 'book',        bg: 'var(--primary-soft)', color: 'var(--primary-text)', badge: 'badge-primary' },
     LKPD:           { label: 'LKPD Digital',     icon: 'clipboard',   bg: 'var(--purple-soft)',  color: 'var(--purple-text)',  badge: 'badge-purple' },
-    SUMATIF_MODUL:  { label: 'Sumatif Modul',    icon: 'award',       bg: 'var(--warning-soft)', color: 'var(--warning-text)', badge: 'badge-warning' },
-    REMEDIAL_MODUL: { label: 'Remedial Modul',   icon: 'refresh',     bg: 'var(--danger-soft)',  color: 'var(--danger-text)',  badge: 'badge-danger' },
+    SUMATIF_MODUL:  { label: 'Sumatif BAB',      icon: 'award',       bg: 'var(--warning-soft)', color: 'var(--warning-text)', badge: 'badge-warning' },
+    REMEDIAL_MODUL: { label: 'Remedial BAB',     icon: 'refresh',     bg: 'var(--danger-soft)',  color: 'var(--danger-text)',  badge: 'badge-danger' },
+    PENGAYAAN_MODUL:{ label: 'Pengayaan BAB',    icon: 'spark',       bg: 'var(--success-soft)', color: 'var(--success-text)', badge: 'badge-success' },
     REFLEKSI_SISWA: { label: 'Refleksi Siswa',   icon: 'message',     bg: 'var(--success-soft)', color: 'var(--success-text)', badge: 'badge-success' },
     SAS:            { label: 'SAS (Akhir Sem.)', icon: 'award',       bg: 'var(--warning-soft)', color: 'var(--warning-text)', badge: 'badge-warning' },
     REMEDIAL_SAS:   { label: 'Remedial SAS',     icon: 'refresh',     bg: 'var(--danger-soft)',  color: 'var(--danger-text)',  badge: 'badge-danger' }
@@ -263,29 +264,139 @@
     }
   }
 
-  /* ---------------- RENDER TAB 1: ALUR MODUL & TOPIK ---------------- */
+  /* ---------------- RENDER TAB 1: ALUR MODUL & TOPIK (6 LANGKAH BAB) ---------------- */
   function renderModulesTab() {
     const ws = window.AppState.workspace;
     const mods = ws.modules || [];
+    const sasItems = ws.sasItems || [];
     const canEdit = window.isTeacherOrAdmin();
 
     if (!mods.length) {
       return `
         <div class="empty-state">
           <div class="empty-icon">${window.icon('layers', 26)}</div>
-          <h4>Belum ada modul pada ${window.esc(ws.subject)} (${window.esc(ws.kelas)})</h4>
-          <p>${canEdit ? 'Mulai bangun alur belajar dengan membuat Modul pertama, lalu isi Topik, Materi, LKPD, Sumatif, Remedial, dan Refleksi.' : 'Guru belum memublikasikan modul ajar untuk kelas dan semester ini.'}</p>
-          ${canEdit ? `<button type="button" class="btn btn-primary btn-sm mt-2" data-act="add-modul">${window.icon('plus', 15)} Buat Modul Pertama</button>` : ''}
+          <h4>Belum ada modul / BAB pada ${window.esc(ws.subject)} (${window.esc(ws.kelas)})</h4>
+          <p>${canEdit ? 'Mulai bangun alur belajar dengan membuat BAB pertama, lalu susun Asesmen Awal, Materi Ajar, Topik &amp; LKPD, Sumatif BAB, Remedial/Pengayaan, dan Refleksi.' : 'Guru belum memublikasikan modul ajar untuk kelas dan semester ini.'}</p>
+          ${canEdit ? `<button type="button" class="btn btn-primary btn-sm mt-2" data-act="add-modul">${window.icon('plus', 15)} Buat Modul / BAB Pertama</button>` : ''}
         </div>`;
     }
 
-    return mods.map((m, idx) => {
+    const renderStageBlock = (cls, stepNum, title, subtitle, addBtnHtml, contentHtml) => `
+      <div class="bab-stage ${cls}">
+        <div class="bab-stage-head">
+          <div class="bab-stage-title">
+            <span class="step-pill">Langkah ${stepNum}</span>
+            <div>
+              <div>${title}</div>
+              ${subtitle ? `<div class="text-muted" style="font-size:13px;font-weight:500;">${subtitle}</div>` : ''}
+            </div>
+          </div>
+          ${addBtnHtml || ''}
+        </div>
+        <div class="bab-stage-list">${contentHtml}</div>
+      </div>`;
+
+    const modulesHtml = mods.map((m, idx) => {
       const st = m.studentState;
-      const preItems = (m.items || []).filter(i => i.itemType === 'ASESMEN_AWAL' || i.itemType === 'MATERI');
-      const postItems = (m.items || []).filter(i => i.itemType !== 'ASESMEN_AWAL' && i.itemType !== 'MATERI');
+      const items = m.items || [];
+      const awalItems    = items.filter(i => i.itemType === 'ASESMEN_AWAL');
+      const materiItems  = items.filter(i => i.itemType === 'MATERI');
+      const directTopikItems = items.filter(i => i.itemType === 'LKPD');
+      const sumatifItems = items.filter(i => i.itemType === 'SUMATIF_MODUL');
+      const tindakItems  = items.filter(i => i.itemType === 'REMEDIAL_MODUL' || i.itemType === 'PENGAYAAN_MODUL');
+      const reflItems    = items.filter(i => i.itemType === 'REFLEKSI_SISWA');
+      const guruRefs     = (ws.reflections || []).filter(r => r.modulId === m.modulId && r.tipe !== 'REFLEKSI_SISWA');
       const schedTxt = (m.startAt || m.endAt)
         ? `${m.startReadable !== '-' ? m.startReadable : 'Sekarang'} s.d. ${m.endReadable !== '-' ? m.endReadable : 'Tanpa batas'}`
         : '';
+
+      const renderRows = (arr) => arr.map(it => renderActivityRow(it)).filter(Boolean).join('');
+      const awalHtml    = renderRows(awalItems);
+      const materiHtml  = renderRows(materiItems);
+      const directLkpdHtml = renderRows(directTopikItems);
+      const sumatifHtml = renderRows(sumatifItems);
+      const tindakHtml  = renderRows(tindakItems);
+      const reflHtml    = renderRows(reflItems);
+      const topicsHtml  = (m.topics || []).map((t, tIdx) => {
+        const topicRows = renderRows(t.items || []);
+        return `
+          <div class="topic-box">
+            <div class="topic-header">
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:15px;">Topik ${tIdx + 1}: ${window.esc(t.judul)}</strong>
+                  <span class="badge ${t.modeUrutan === 'Berurutan' ? 'badge-warning' : 'badge-neutral'}">${window.esc(t.modeUrutan)}</span>
+                  ${t.studentProgress ? `<span class="badge badge-success">${t.studentProgress.done}/${t.studentProgress.total} selesai</span>` : ''}
+                </div>
+                ${t.deskripsi ? `<div class="text-muted mt-1" style="font-size:13.5px;">${window.esc(t.deskripsi)}</div>` : ''}
+              </div>
+              ${canEdit ? `
+                <div class="btn-group">
+                  <button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-topik-id="${window.esc(t.topikId)}" data-item-type="LKPD" data-scope="MODUL">${window.icon('plus', 12)} LKPD / Aktivitas</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-act="edit-topik" data-topik-id="${window.esc(t.topikId)}" title="Edit Topik">${window.icon('edit', 14)}</button>
+                  <button type="button" class="btn btn-ghost btn-xs" data-act="del-topik" data-topik-id="${window.esc(t.topikId)}" title="Arsipkan Topik" style="color:var(--danger-text);">${window.icon('trash', 14)}</button>
+                </div>` : ''}
+            </div>
+            <div class="topic-items">
+              ${topicRows || `<div class="text-muted" style="padding:8px 6px;font-size:13.5px;">Belum ada LKPD / aktivitas pada topik ini.</div>`}
+            </div>
+          </div>`;
+      }).join('');
+
+      const stage1 = (canEdit || awalHtml) ? renderStageBlock(
+        'bab-stage-awal', 1, 'Asesmen Awal (Diagnostik)',
+        'Kuis singkat untuk memetakan kesiapan belajar sebelum materi dimulai',
+        canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-item-type="ASESMEN_AWAL" data-scope="MODUL">${window.icon('plus', 13)} Asesmen Awal / Kuis</button>` : '',
+        awalHtml || `<div class="text-muted" style="font-size:13.5px;">Belum ada kuis asesmen awal. Klik tombol tambah untuk membuat kuis interaktif langsung di LMS.</div>`
+      ) : '';
+
+      const stage2 = (canEdit || materiHtml) ? renderStageBlock(
+        'bab-stage-materi', 2, 'Materi Ajar',
+        'Video YouTube, Video/Buku PDF Google Drive, Slide, atau tautan sumber belajar',
+        canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-item-type="MATERI" data-scope="MODUL">${window.icon('plus', 13)} Materi Ajar</button>` : '',
+        materiHtml || `<div class="text-muted" style="font-size:13.5px;">Belum ada materi ajar pada BAB ini.</div>`
+      ) : '';
+
+      const stage3 = (canEdit || topicsHtml || directLkpdHtml) ? renderStageBlock(
+        'bab-stage-topik', 3, 'Topik Pembahasan &amp; LKPD',
+        'Sub-topik materi lengkap dengan lembar kerja siswa (LKPD)',
+        canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="add-topik" data-modul-id="${window.esc(m.modulId)}">${window.icon('plus', 13)} Topik Baru</button>` : '',
+        (topicsHtml + directLkpdHtml) || `<div class="text-muted" style="font-size:13.5px;">Belum ada topik. Klik "+ Topik Baru" lalu tambahkan LKPD di dalamnya.</div>`
+      ) : '';
+
+      const stage4 = (canEdit || sumatifHtml) ? renderStageBlock(
+        'bab-stage-sumatif', 4, 'Asesmen Sumatif Akhir BAB',
+        'Ujian akhir modul untuk mengukur ketuntasan Tujuan Pembelajaran (KKTP)',
+        canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-item-type="SUMATIF_MODUL" data-scope="MODUL">${window.icon('plus', 13)} Sumatif BAB</button>` : '',
+        sumatifHtml || `<div class="text-muted" style="font-size:13.5px;">Belum ada asesmen sumatif akhir BAB.</div>`
+      ) : '';
+
+      const stage5 = (canEdit || tindakHtml) ? renderStageBlock(
+        'bab-stage-tindak', 5, 'Remedial &amp; Pengayaan',
+        'Remedial otomatis terbuka jika nilai &lt; KKTP; Pengayaan terbuka jika sudah tuntas (&ge; KKTP)',
+        canEdit ? `
+          <div class="btn-group">
+            <button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-item-type="REMEDIAL_MODUL" data-scope="MODUL">${window.icon('plus', 12)} Remedial</button>
+            <button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-item-type="PENGAYAAN_MODUL" data-scope="MODUL">${window.icon('plus', 12)} Pengayaan</button>
+          </div>` : '',
+        tindakHtml || `<div class="text-muted" style="font-size:13.5px;">Opsional: tambahkan aktivitas Remedial dan/atau Pengayaan yang terhubung dengan Sumatif BAB.</div>`
+      ) : '';
+
+      const guruRefBox = (canEdit || guruRefs.length) ? `
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <strong style="font-size:14px;">Refleksi Guru (${guruRefs.length})</strong>
+            <div class="text-muted" style="font-size:13px;">${guruRefs.length ? window.esc((guruRefs[0].answers && guruRefs[0].answers.catatan) || guruRefs[0].tindakLanjut || 'Sudah ada catatan refleksi guru untuk BAB ini.') : 'Catat evaluasi pembelajaran guru &amp; tindak lanjut BAB ini.'}</div>
+          </div>
+          ${canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="add-refleksi-modul" data-modul-id="${window.esc(m.modulId)}">${window.icon('edit', 13)} Isi Refleksi Guru</button>` : ''}
+        </div>` : '';
+
+      const stage6 = (canEdit || reflHtml || guruRefs.length) ? renderStageBlock(
+        'bab-stage-refleksi', 6, 'Refleksi Siswa &amp; Guru',
+        'Umpan balik pemahaman siswa dan evaluasi guru setelah menyelesaikan BAB',
+        canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-item-type="REFLEKSI_SISWA" data-scope="MODUL">${window.icon('plus', 13)} Refleksi Siswa</button>` : '',
+        (reflHtml + guruRefBox) || `<div class="text-muted" style="font-size:13.5px;">Belum ada aktivitas refleksi siswa pada BAB ini.</div>`
+      ) : '';
 
       return `
         <article class="module-card">
@@ -293,14 +404,14 @@
             <div style="flex:1;min-width:250px;">
               <div class="module-title-row">
                 <span class="module-num">${idx + 1}</span>
-                <h3 style="font-size:16.5px;font-weight:800;">${window.esc(m.judul)}</h3>
+                <h3 style="font-size:18px;font-weight:800;">${window.esc(m.judul)}</h3>
                 <span class="badge badge-neutral">${window.esc(m.semester)} ${window.esc(m.tahunAjaran)}</span>
-                <span class="badge ${m.modeUrutan === 'Berurutan' ? 'badge-warning' : 'badge-info'}">${window.esc(m.modeUrutan)}</span>
+                <span class="badge ${m.modeUrutan === 'Berurutan' ? 'badge-warning' : 'badge-info'}">${m.modeUrutan === 'Berurutan' ? 'Alur Berurutan' : 'Alur Bebas'}</span>
                 ${st && st.locked ? `<span class="badge badge-danger">${window.icon('lock', 12)} Terkunci</span>` : ''}
                 ${st && st.completed ? `<span class="badge badge-success">${window.icon('checkCircle', 12)} Selesai</span>` : ''}
               </div>
-              ${schedTxt ? `<div class="text-muted mt-1" style="display:flex;align-items:center;gap:6px;">${window.icon('clock', 13)} ${window.esc(schedTxt)}</div>` : ''}
-              ${st && st.lockReason ? `<div class="text-muted mt-1" style="color:var(--danger-text);font-weight:600;">${window.esc(st.lockReason)}</div>` : ''}
+              ${schedTxt ? `<div class="text-muted mt-1" style="display:flex;align-items:center;gap:6px;font-size:13.5px;">${window.icon('clock', 14)} ${window.esc(schedTxt)}</div>` : ''}
+              ${st && st.lockReason ? `<div class="mt-1" style="color:var(--danger-text);font-weight:700;font-size:13.5px;">${window.esc(st.lockReason)}</div>` : ''}
               ${(m.tpList || []).length ? `
                 <div class="mt-1" style="display:flex;flex-wrap:wrap;gap:6px;">
                   ${m.tpList.map(t => `<span class="badge badge-primary" title="${window.esc(t.deskripsi)}">${window.esc(t.kodeTp)}</span>`).join('')}
@@ -309,8 +420,8 @@
 
             <div class="btn-group">
               ${st ? `
-                <div style="min-width:130px;margin-right:6px;">
-                  <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-align:right;margin-bottom:3px;">${st.doneItems}/${st.totalItems} (${st.progressPct}%)</div>
+                <div style="min-width:145px;margin-right:6px;">
+                  <div style="font-size:12.5px;font-weight:700;color:var(--text-muted);text-align:right;margin-bottom:4px;">${st.doneItems}/${st.totalItems} (${st.progressPct}%)</div>
                   <div class="progress-track"><div class="progress-fill" style="width:${st.progressPct}%;"></div></div>
                 </div>` : ''}
               ${canEdit ? `
@@ -325,9 +436,9 @@
 
           <div class="module-body">
             ${(m.tataCara || m.tujuanPembelajaran || m.petaKonsep || m.materiPokok) ? `
-              <details style="background:var(--surface-2);border:1px solid var(--border);border-radius:11px;padding:10px 14px;">
-                <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--primary-text);">Panduan, Tujuan Pembelajaran &amp; Peta Konsep</summary>
-                <div class="form-row mt-2" style="font-size:13px;">
+              <details style="background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px 16px;">
+                <summary style="cursor:pointer;font-size:14.5px;font-weight:700;color:var(--primary-text);">Panduan, Tujuan Pembelajaran &amp; Peta Konsep</summary>
+                <div class="form-row mt-2" style="font-size:14px;">
                   ${m.tataCara ? `<div><strong>Tata Cara Pengerjaan</strong><div class="text-muted mt-1" style="white-space:pre-line;">${window.esc(m.tataCara)}</div></div>` : ''}
                   ${m.tujuanPembelajaran ? `<div><strong>Tujuan Pembelajaran</strong><div class="text-muted mt-1" style="white-space:pre-line;">${window.esc(m.tujuanPembelajaran)}</div></div>` : ''}
                   ${m.petaKonsep ? `<div><strong>Peta Konsep</strong><div class="text-muted mt-1" style="white-space:pre-line;">${window.esc(m.petaKonsep)}</div></div>` : ''}
@@ -335,40 +446,34 @@
                 </div>
               </details>` : ''}
 
-            ${preItems.map(it => renderActivityRow(it)).join('')}
-
-            ${(m.topics || []).map((t, tIdx) => `
-              <div class="topic-box">
-                <div class="topic-header">
-                  <div>
-                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                      <strong style="font-size:14px;">Topik ${tIdx + 1}: ${window.esc(t.judul)}</strong>
-                      <span class="badge badge-neutral">${window.esc(t.modeUrutan)}</span>
-                      ${t.studentProgress ? `<span class="badge badge-success">${t.studentProgress.done}/${t.studentProgress.total} selesai</span>` : ''}
-                    </div>
-                    ${t.deskripsi ? `<div class="text-muted mt-1">${window.esc(t.deskripsi)}</div>` : ''}
-                  </div>
-                  ${canEdit ? `
-                    <div class="btn-group">
-                      <button type="button" class="btn btn-outline btn-xs" data-act="add-item" data-modul-id="${window.esc(m.modulId)}" data-topik-id="${window.esc(t.topikId)}" data-scope="MODUL">${window.icon('plus', 12)} Aktivitas</button>
-                      <button type="button" class="btn btn-ghost btn-xs" data-act="edit-topik" data-topik-id="${window.esc(t.topikId)}">${window.icon('edit', 13)}</button>
-                      <button type="button" class="btn btn-ghost btn-xs" data-act="del-topik" data-topik-id="${window.esc(t.topikId)}" style="color:var(--danger-text);">${window.icon('trash', 13)}</button>
-                    </div>` : ''}
-                </div>
-                <div class="topic-items">
-                  ${(t.items || []).length
-                    ? t.items.map(it => renderActivityRow(it)).join('')
-                    : `<div class="text-muted" style="padding:6px 4px;font-size:12.5px;">Belum ada aktivitas/LKPD pada topik ini.</div>`}
-                </div>
-              </div>`).join('')}
-
-            ${postItems.map(it => renderActivityRow(it)).join('')}
-
-            ${(!preItems.length && !(m.topics || []).length && !postItems.length) ? `
-              <div class="text-muted text-center" style="padding:14px;">Modul ini masih kosong. Tambahkan Topik atau Aktivitas belajar untuk memulai.</div>` : ''}
+            ${stage1}
+            ${stage2}
+            ${stage3}
+            ${stage4}
+            ${stage5}
+            ${stage6}
           </div>
         </article>`;
     }).join('');
+
+    const sasSummaryCard = (sasItems.length || canEdit) ? `
+      <div class="card mt-4" style="border:1.5px solid #fde68a;background:linear-gradient(180deg, #fffdf5 0%, var(--surface) 100%);">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title" style="display:flex;align-items:center;gap:8px;">
+              ${window.icon('award', 20)} Tahap Akhir Semester — Sumatif Akhir Semester (SAS)
+            </h3>
+            <p class="card-sub">Evaluasi akhir semester setelah seluruh BAB tuntas, lengkap dengan ketercapaian TP &amp; analisis butir soal.</p>
+          </div>
+          <div class="btn-group">
+            ${canEdit ? `<button type="button" class="btn btn-primary btn-sm" data-act="add-sas">${window.icon('plus', 14)} Tambah SAS</button>` : ''}
+            ${canEdit ? `<button type="button" class="btn btn-outline btn-sm" data-act="open-sumatif-analytics" data-subject="${window.esc(ws.subject)}">${window.icon('chart', 14)} Analitik TP &amp; Butir</button>` : ''}
+          </div>
+        </div>
+        ${sasItems.length ? `<div class="bab-stage-list">${sasItems.map(it => renderActivityRow(it)).filter(Boolean).join('')}</div>` : `<div class="text-muted" style="font-size:14px;">Belum ada paket Sumatif Akhir Semester (SAS) yang ditautkan.</div>`}
+      </div>` : '';
+
+    return modulesHtml + sasSummaryCard;
   }
 
   function renderActivityRow(it) {
@@ -377,16 +482,21 @@
     const canEdit   = window.isTeacherOrAdmin();
     const st        = it.studentState;
     const cs        = it.classStats;
+    const cfg       = it.config || {};
 
     // Sembunyikan remedial bila tidak wajib bagi siswa tersebut
     if (isStudent && st && st.remedialHidden) return '';
 
+    const isNativeQuiz = (it.itemType === 'ASESMEN_AWAL' || it.itemType === 'PENGAYAAN_MODUL') && cfg.quizMode === 'NATIVE';
+    const hasQuizQuestions = Array.isArray(cfg.questions) && cfg.questions.length > 0;
     const rawScore = st ? resolveStudentScoreDisplay(it) : '';
     const scoreMeta = st && rawScore !== '' && rawScore !== null ? window.getScoreMeta(rawScore, it.kktp) : null;
     const effUrl = it.effectiveUrl || it.url || '';
     const archiveUrl = (st && st.submissionId && effUrl)
       ? window.buildSubmissionLink(effUrl, st.submissionId, 'siswa')
       : '';
+    const isEmbedMateri = Boolean(effUrl) && !isNativeQuiz && (it.itemType === 'MATERI' || it.itemType === 'PENGAYAAN_MODUL') && cfg.viewMode !== 'EXTERNAL';
+    const savedQuizInfo = (st && st.answersJson && typeof st.answersJson === 'object') ? st.answersJson : null;
 
     const statusBadge = (() => {
       if (!isStudent || !st) return '';
@@ -401,29 +511,39 @@
       return `<span class="badge badge-neutral">Belum dikerjakan</span>`;
     })();
 
+    const readinessBadge = (isStudent && st && st.completed && savedQuizInfo && savedQuizInfo.readiness)
+      ? `<span class="badge badge-info">${window.esc(savedQuizInfo.readiness)}</span>`
+      : '';
+
     const teacherStat = (!isStudent && cs)
       ? (cs.avgScore !== undefined
           ? `<span class="badge badge-info">${cs.doneCount}/${cs.totalStudents} kirim &bull; Rata ${cs.avgScore} &bull; Tuntas ${cs.tuntasPct}%</span>`
           : `<span class="badge badge-neutral">${cs.doneCount}/${cs.totalStudents} selesai</span>`)
       : '';
 
+    const modeBadge = isNativeQuiz
+      ? `<span class="badge badge-purple">Kuis Interaktif (${hasQuizQuestions ? cfg.questions.length : 0} soal)</span>`
+      : (isEmbedMateri ? `<span class="badge badge-neutral">Tampil di LMS</span>` : '');
+
     return `
       <div class="activity-row ${st && st.completed ? 'is-done' : ''} ${st && st.locked ? 'is-locked' : ''}">
         <div class="activity-main">
           <div class="activity-type-ico" style="background:${meta.bg};color:${meta.color};">
-            ${window.icon(meta.icon, 17)}
+            ${window.icon(meta.icon, 19)}
           </div>
           <div style="min-width:0;flex:1;">
-            <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-              <strong style="font-size:13.5px;">${window.esc(it.judul)}</strong>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:15px;">${window.esc(it.judul)}</strong>
               <span class="badge ${meta.badge}">${meta.label}</span>
+              ${modeBadge}
               ${it.refId ? `<span class="badge badge-neutral" title="ID Katalog Terhubung">${window.esc(it.refId)}</span>` : ''}
               ${statusBadge}
+              ${readinessBadge}
               ${teacherStat}
             </div>
-            ${it.deskripsi ? `<div class="text-muted mt-1" style="font-size:12.5px;">${window.esc(it.deskripsi)}</div>` : ''}
-            ${st && st.lockReason ? `<div style="font-size:12px;color:var(--danger-text);font-weight:600;margin-top:3px;">${window.esc(st.lockReason)}</div>` : ''}
-            ${(it.startAt || it.endAt) ? `<div class="text-soft" style="font-size:11.5px;margin-top:2px;">Jadwal: ${window.esc(it.startReadable)} s.d. ${window.esc(it.endReadable)}</div>` : ''}
+            ${it.deskripsi ? `<div class="text-muted mt-1" style="font-size:13.5px;">${window.esc(it.deskripsi)}</div>` : ''}
+            ${st && st.lockReason ? `<div style="font-size:13px;color:var(--danger-text);font-weight:700;margin-top:4px;">${window.esc(st.lockReason)}</div>` : ''}
+            ${(it.startAt || it.endAt) ? `<div class="text-soft" style="font-size:12.5px;margin-top:3px;">Jadwal: ${window.esc(it.startReadable)} s.d. ${window.esc(it.endReadable)}</div>` : ''}
           </div>
         </div>
 
@@ -432,18 +552,33 @@
             ${(!st || !st.locked) ? `
               ${it.itemType === 'REFLEKSI_SISWA' ? `
                 <button type="button" class="btn btn-primary btn-xs" data-act="open-refleksi-siswa" data-item-id="${window.esc(it.itemId)}" data-modul-id="${window.esc(it.modulId)}">${st && st.completed ? 'Lihat / Edit Refleksi' : 'Isi Refleksi'}</button>
+              ` : isNativeQuiz && hasQuizQuestions ? `
+                <button type="button" class="btn btn-primary btn-xs" data-act="open-quiz" data-item-id="${window.esc(it.itemId)}">${window.icon('spark', 13)} ${st && st.completed ? 'Lihat Hasil Kuis' : 'Mulai Kuis'}</button>
+              ` : isEmbedMateri ? `
+                <button type="button" class="btn btn-primary btn-xs" data-act="open-materi" data-item-id="${window.esc(it.itemId)}">${window.icon('book', 13)} Lihat Materi</button>
               ` : `
-                ${effUrl ? `<a class="btn btn-primary btn-xs" href="${window.esc(archiveUrl || effUrl)}" target="_blank" rel="noopener">${window.icon('external', 12)} ${archiveUrl ? 'Lihat Hasil' : 'Buka'}</a>` : ''}
-                ${(it.itemType === 'MATERI' || (it.itemType === 'ASESMEN_AWAL' && !it.refId)) ? `
-                  <button type="button" class="btn ${st && st.completed ? 'btn-outline' : 'btn-success'} btn-xs" data-act="mark-done" data-item-id="${window.esc(it.itemId)}" data-modul-id="${window.esc(it.modulId)}">${window.icon('check', 12)} ${st && st.completed ? 'Sudah Selesai' : 'Tandai Selesai'}</button>
+                ${effUrl ? `<a class="btn btn-primary btn-xs" href="${window.esc(archiveUrl || effUrl)}" target="_blank" rel="noopener">${window.icon('external', 13)} ${archiveUrl ? 'Lihat Hasil' : 'Buka'}</a>` : ''}
+                ${(it.itemType === 'MATERI' || it.itemType === 'PENGAYAAN_MODUL' || (it.itemType === 'ASESMEN_AWAL' && !it.refId)) ? `
+                  <button type="button" class="btn ${st && st.completed ? 'btn-outline' : 'btn-success'} btn-xs" data-act="mark-done" data-item-id="${window.esc(it.itemId)}" data-modul-id="${window.esc(it.modulId)}">${window.icon('check', 13)} ${st && st.completed ? 'Sudah Selesai' : 'Tandai Selesai'}</button>
                 ` : ''}
               `}
             ` : ''}
           ` : `
-            ${effUrl ? `<a class="btn btn-outline btn-xs" href="${window.esc(effUrl)}" target="_blank" rel="noopener">${window.icon('external', 12)} Buka</a>` : ''}
+            ${isNativeQuiz ? `
+              ${hasQuizQuestions ? `<button type="button" class="btn btn-outline btn-xs" data-act="open-quiz" data-item-id="${window.esc(it.itemId)}">${window.icon('compass', 13)} Pratinjau</button>` : ''}
+              <button type="button" class="btn btn-primary btn-xs" data-act="quiz-results" data-item-id="${window.esc(it.itemId)}">${window.icon('chart', 13)} Hasil Kuis</button>
+              ${canEdit ? `<button type="button" class="btn btn-outline btn-xs" data-act="edit-quiz" data-item-id="${window.esc(it.itemId)}">${window.icon('spark', 13)} Kelola Soal</button>` : ''}
+            ` : isEmbedMateri ? `
+              <button type="button" class="btn btn-outline btn-xs" data-act="open-materi" data-item-id="${window.esc(it.itemId)}">${window.icon('book', 13)} Pratinjau Materi</button>
+            ` : `
+              ${effUrl ? `<a class="btn btn-outline btn-xs" href="${window.esc(effUrl)}" target="_blank" rel="noopener">${window.icon('external', 13)} Buka</a>` : ''}
+            `}
+            ${(it.itemType === 'SUMATIF_MODUL' || it.itemType === 'SAS') && it.refId ? `
+              <button type="button" class="btn btn-outline btn-xs" data-act="open-sumatif-analytics" data-subject="${window.esc(it.subject || '')}" data-ref-id="${window.esc(it.refId)}" title="Lihat Analisis Butir &amp; TP">${window.icon('chart', 13)} Analitik</button>
+            ` : ''}
             ${canEdit ? `
-              <button type="button" class="btn btn-ghost btn-xs" data-act="edit-item" data-item-id="${window.esc(it.itemId)}" title="Edit Aktivitas">${window.icon('edit', 13)}</button>
-              <button type="button" class="btn btn-ghost btn-xs" data-act="del-item" data-item-id="${window.esc(it.itemId)}" title="Hapus Aktivitas" style="color:var(--danger-text);">${window.icon('trash', 13)}</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-act="edit-item" data-item-id="${window.esc(it.itemId)}" title="Edit Aktivitas">${window.icon('edit', 14)}</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-act="del-item" data-item-id="${window.esc(it.itemId)}" title="Hapus Aktivitas" style="color:var(--danger-text);">${window.icon('trash', 14)}</button>
             ` : ''}
           `}
         </div>
@@ -635,9 +770,67 @@
       return window.renderSubjectView(ws.subject);
     }
 
-    if (act === 'add-item') return openItemModal(null, { scope: data.scope || 'MODUL', modulId: data.modulId || '', topikId: data.topikId || '' });
+    if (act === 'add-item') return openItemModal(null, { scope: data.scope || 'MODUL', modulId: data.modulId || '', topikId: data.topikId || '', itemType: data.itemType || '' });
     if (act === 'add-sas') return openItemModal(null, { scope: 'SAS', modulId: '', topikId: '', itemType: 'SAS' });
     if (act === 'edit-item') return openItemModal(findItemById(data.itemId), {});
+    if (act === 'open-quiz') {
+      const it = findItemById(data.itemId);
+      if (!it || typeof window.openQuizRunnerModal !== 'function') return;
+      return window.openQuizRunnerModal(it, { onCompleted: () => window.renderSubjectView(ws.subject) });
+    }
+    if (act === 'quiz-results') {
+      const it = findItemById(data.itemId);
+      if (!it || typeof window.openQuizResultsModal !== 'function') return;
+      return window.openQuizResultsModal(it);
+    }
+    if (act === 'edit-quiz') {
+      const it = findItemById(data.itemId);
+      if (!it || typeof window.openQuizBuilderModal !== 'function') return;
+      return window.openQuizBuilderModal({
+        initialConfig: it.config || {},
+        title: `Kelola Soal Kuis: ${it.judul}`,
+        onSave: async (finalCfg) => {
+          await window.apiPost('saveItem', {
+            itemId: it.itemId,
+            scope: it.scope || 'MODUL',
+            subject: it.subject || ws.subject,
+            kelas: it.kelas || ws.kelas,
+            semester: it.semester || (ws.semester !== 'ALL' ? ws.semester : 'Ganjil'),
+            tahunAjaran: it.tahunAjaran || (ws.tahunAjaran !== 'ALL' ? ws.tahunAjaran : window.LMS_CONFIG.DEFAULT_TA),
+            modulId: it.modulId || '',
+            topikId: it.topikId || '',
+            itemType: it.itemType,
+            urutan: it.urutan || 1,
+            judul: it.judul,
+            deskripsi: it.deskripsi || '',
+            url: it.url || '',
+            refId: it.refId || '',
+            kktp: it.kktp || window.LMS_CONFIG.DEFAULT_KKTP,
+            remedialPolicy: it.remedialPolicy || 'MAX_KKTP',
+            linkedItemId: it.linkedItemId || '',
+            coveredModulIds: it.coveredModulIds || [],
+            startAt: it.startAt || '',
+            endAt: it.endAt || '',
+            lockRule: it.lockRule || 'BEBAS',
+            minReadSec: it.minReadSec || 0,
+            config: finalCfg
+          }, { loadingText: 'Menyimpan bank soal kuis...' });
+          window.toast('Soal kuis berhasil disimpan!', 'success');
+          window.renderSubjectView(ws.subject);
+        }
+      });
+    }
+    if (act === 'open-materi') {
+      const it = findItemById(data.itemId);
+      if (!it || typeof window.openMaterialViewerModal !== 'function') return;
+      return window.openMaterialViewerModal(it, { onCompleted: () => window.renderSubjectView(ws.subject) });
+    }
+    if (act === 'open-sumatif-analytics') {
+      if (typeof window.openAnalyticsForPackage === 'function') {
+        return window.openAnalyticsForPackage(data.subject || ws.subject, data.refId || 'ALL', ws.kelas);
+      }
+      return window.navigateTo('analytics');
+    }
     if (act === 'del-item') {
       const ok = await window.confirmDialog({ title: 'Arsipkan Aktivitas', message: 'Aktivitas akan diarsipkan dari modul.', okText: 'Ya, Arsipkan', okClass: 'btn-danger' });
       if (!ok) return;
@@ -666,6 +859,7 @@
 
     if (act === 'open-refleksi-siswa') return openRefleksiModal('REFLEKSI_SISWA', data.modulId || '', data.itemId || '');
     if (act === 'add-refleksi-guru') return openRefleksiModal('REFLEKSI_GURU', '', '');
+    if (act === 'add-refleksi-modul') return openRefleksiModal('REFLEKSI_GURU', data.modulId || '', '');
 
     if (act === 'add-override') return openOverrideModal();
     if (act === 'del-override') {
@@ -710,8 +904,8 @@
             <div class="form-group">
               <label>Mode Urutan</label>
               <select id="m-mode">
+                <option value="Berurutan" ${(!mod || mod.modeUrutan === 'Berurutan') ? 'selected' : ''}>Berurutan (Wajib Selesai Bertahap)</option>
                 <option value="Bebas" ${mod?.modeUrutan === 'Bebas' ? 'selected' : ''}>Bebas</option>
-                <option value="Berurutan" ${mod?.modeUrutan === 'Berurutan' ? 'selected' : ''}>Berurutan</option>
               </select>
             </div>
           </div>
@@ -761,7 +955,7 @@
     const classes = getAllowedClassesForView();
     window.openModal({
       title: `Duplikasi Modul: ${mod.judul}`,
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         <div class="form-group"><label>Judul Modul Baru</label><input id="dp-judul" type="text" value="${window.esc(mod.judul)} (Salinan)" /></div>
         <div class="form-row">
@@ -794,13 +988,13 @@
     const mId = topik?.modulId || modulId;
     window.openModal({
       title: topik ? 'Edit Topik' : 'Tambah Topik di Modul',
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
-        <div class="form-group"><label>Judul Topik *</label><input id="tpk-judul" type="text" value="${window.esc(topik?.judul || '')}" required /></div>
-        <div class="form-group"><label>Deskripsi</label><textarea id="tpk-desk" rows="2">${window.esc(topik?.deskripsi || '')}</textarea></div>
+        <div class="form-group"><label>Judul Topik *</label><input id="tpk-judul" type="text" value="${window.esc(topik?.judul || '')}" placeholder="Contoh: Topik 1 — Nilai Tempat Bilangan" required /></div>
+        <div class="form-group"><label>Deskripsi</label><textarea id="tpk-desk" rows="2" placeholder="Ringkasan materi atau instruksi topik">${window.esc(topik?.deskripsi || '')}</textarea></div>
         <div class="form-row">
           <div class="form-group"><label>Urutan</label><input id="tpk-urut" type="number" min="1" value="${topik?.urutan || 1}" /></div>
-          <div class="form-group"><label>Mode Urutan</label><select id="tpk-mode"><option value="Bebas" ${topik?.modeUrutan === 'Bebas' ? 'selected' : ''}>Bebas</option><option value="Berurutan" ${topik?.modeUrutan === 'Berurutan' ? 'selected' : ''}>Berurutan</option></select></div>
+          <div class="form-group"><label>Mode Urutan</label><select id="tpk-mode"><option value="Berurutan" ${(!topik || topik.modeUrutan === 'Berurutan') ? 'selected' : ''}>Berurutan</option><option value="Bebas" ${topik?.modeUrutan === 'Bebas' ? 'selected' : ''}>Bebas</option></select></div>
         </div>
         <div class="form-row">
           <div class="form-group"><label>Mulai (WIB)</label><input id="tpk-start" type="datetime-local" value="${window.esc(topik?.startAt || '')}" /></div>
@@ -836,7 +1030,7 @@
     const curType = item?.itemType || defaults.itemType || (scope === 'SAS' ? 'SAS' : 'MATERI');
     const typeOptions = scope === 'SAS'
       ? ['SAS', 'REMEDIAL_SAS']
-      : ['ASESMEN_AWAL', 'MATERI', 'LKPD', 'SUMATIF_MODUL', 'REMEDIAL_MODUL', 'REFLEKSI_SISWA'];
+      : ['ASESMEN_AWAL', 'MATERI', 'LKPD', 'SUMATIF_MODUL', 'REMEDIAL_MODUL', 'PENGAYAAN_MODUL', 'REFLEKSI_SISWA'];
 
     const lkpdCat = window.AppState.lkpdCatalog || [];
     const sumCat  = window.AppState.sumatifCatalog || [];
@@ -845,9 +1039,16 @@
     const curTop  = item?.topikId || defaults.topikId || '';
     const covIds  = new Set(item?.coveredModulIds || []);
     const parentSumList = collectAllSumatifItems(scope);
+    const itemConfig = JSON.parse(JSON.stringify(defaults.config || item?.config || {}));
+    if (curType === 'ASESMEN_AWAL' && !item && !itemConfig.quizMode && !item?.url && !item?.refId) {
+      itemConfig.quizMode = 'NATIVE';
+    }
+    const curQuizMode = itemConfig.quizMode || (curType === 'ASESMEN_AWAL' && !item?.url && !item?.refId ? 'NATIVE' : 'EXTERNAL');
+    const curViewMode = itemConfig.viewMode || 'EMBED';
+    const qCount = Array.isArray(itemConfig.questions) ? itemConfig.questions.length : 0;
 
     window.openModal({
-      title: item ? 'Edit Aktivitas' : (scope === 'SAS' ? 'Tambah Asesmen Akhir Semester' : 'Tambah Aktivitas ke Modul'),
+      title: item?.itemId ? 'Edit Aktivitas' : (scope === 'SAS' ? 'Tambah Asesmen Akhir Semester' : 'Tambah Aktivitas ke Modul'),
       size: 'lg',
       bodyHtml: `
         <div class="form-row">
@@ -857,7 +1058,7 @@
           </div>
           <div class="form-group">
             <label>Judul Aktivitas *</label>
-            <input id="it-judul" type="text" value="${window.esc(item?.judul || '')}" placeholder="Contoh: LKPD 3.1 Pola Gambar" />
+            <input id="it-judul" type="text" value="${window.esc(item?.judul || '')}" placeholder="Contoh: Kuis Kesiapan Bab 1 / Video Materi / LKPD 3.1" />
           </div>
         </div>
 
@@ -875,17 +1076,42 @@
           <div class="form-group">
             <label>Cakupan Modul (centang modul yang diujikan)</label>
             <div style="display:flex;flex-wrap:wrap;gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;background:var(--surface-2);">
-              ${modOpts.map(m => `<label style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;"><input type="checkbox" class="it-cov" value="${window.esc(m.modulId)}" ${covIds.has(m.modulId) ? 'checked' : ''} /> ${window.esc(m.judul)}</label>`).join('') || '<span class="text-muted">Belum ada modul.</span>'}
+              ${modOpts.map(m => `<label style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:13.5px;"><input type="checkbox" class="it-cov" value="${window.esc(m.modulId)}" ${covIds.has(m.modulId) ? 'checked' : ''} /> ${window.esc(m.judul)}</label>`).join('') || '<span class="text-muted">Belum ada modul.</span>'}
             </div>
           </div>`}
+
+        <div id="it-quiz-box" class="hidden" style="background:var(--info-soft);border:1.5px solid #cfe2ff;border-radius:14px;padding:14px 16px;margin-bottom:14px;">
+          <div class="form-row" style="align-items:end;margin-bottom:8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label>Mode Penyajian Kuis</label>
+              <select id="it-quiz-mode">
+                <option value="NATIVE" ${curQuizMode === 'NATIVE' ? 'selected' : ''}>Kuis Interaktif Langsung di LMS (Rekomendasi)</option>
+                <option value="EXTERNAL" ${curQuizMode !== 'NATIVE' ? 'selected' : ''}>Tautan Luar / Katalog Sumatif</option>
+              </select>
+            </div>
+            <div id="it-quiz-builder-wrap" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <span class="badge badge-purple" id="it-quiz-count">${qCount} soal tersimpan</span>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-launch-quiz-builder">${window.icon('spark', 14)} ${qCount ? 'Edit Soal Kuis' : 'Susun Soal Kuis'}</button>
+            </div>
+          </div>
+          <div class="text-muted" style="font-size:13px;">Guru dapat menulis soal langsung atau tempel massal (copy-paste) dari Word/AI di Editor Kuis.</div>
+        </div>
+
+        <div id="it-viewmode-wrap" class="form-group hidden">
+          <label>Cara Membuka Materi</label>
+          <select id="it-viewmode">
+            <option value="EMBED" ${curViewMode !== 'EXTERNAL' ? 'selected' : ''}>Tampilkan Langsung di LMS (YouTube, Video/PDF/Buku Google Drive, Google Slides)</option>
+            <option value="EXTERNAL" ${curViewMode === 'EXTERNAL' ? 'selected' : ''}>Buka di Tab Baru (Tautan Situs Luar)</option>
+          </select>
+        </div>
 
         <div id="it-ref-wrap" class="form-group hidden">
           <label>Tautkan dari Katalog (otomatis mengisi URL &amp; KKTP)</label>
           <select id="it-ref"></select>
         </div>
 
-        <div class="form-row">
-          <div class="form-group"><label>URL Eksternal (Opsional jika pakai katalog)</label><input id="it-url" type="url" value="${window.esc(item?.url || '')}" placeholder="https://..." /></div>
+        <div id="it-url-row" class="form-row">
+          <div class="form-group"><label>URL Sumber / Tautan (YouTube, Google Drive, Slides, atau Eksternal)</label><input id="it-url" type="url" value="${window.esc(item?.url || '')}" placeholder="https://..." /></div>
           <div class="form-group"><label>ID Referensi Katalog (manual)</label><input id="it-refid" type="text" value="${window.esc(item?.refId || '')}" placeholder="Otomatis terisi dari katalog" /></div>
         </div>
 
@@ -902,9 +1128,9 @@
         </div>
 
         <div id="it-link-wrap" class="form-group hidden">
-          <label>Sumatif / SAS Induk (untuk membuka remedial otomatis jika &lt; KKTP)</label>
+          <label>Sumatif / SAS Induk (Remedial terbuka jika &lt; KKTP; Pengayaan terbuka jika &ge; KKTP)</label>
           <select id="it-link">
-            <option value="">— Pilih asesmen induk —</option>
+            <option value="">— Otomatis ikuti Sumatif BAB ini (atau pilih manual) —</option>
             ${parentSumList.map(p => `<option value="${window.esc(p.itemId)}" ${p.itemId === item?.linkedItemId ? 'selected' : ''}>${window.esc(p.judul)} (${window.esc(p.modulJudul)})</option>`).join('')}
           </select>
         </div>
@@ -924,15 +1150,21 @@
         <div class="form-group"><label>Deskripsi / Petunjuk</label><textarea id="it-desk" rows="2">${window.esc(item?.deskripsi || '')}</textarea></div>`,
       footerHtml: `<button type="button" class="btn btn-ghost" onclick="window.closeModal()">Batal</button><button type="button" class="btn btn-primary" id="btn-save-item">Simpan Aktivitas</button>`,
       onOpen: (body, foot) => {
-        const typeEl  = body.querySelector('#it-type');
-        const refWrap = body.querySelector('#it-ref-wrap');
-        const refSel  = body.querySelector('#it-ref');
-        const refInp  = body.querySelector('#it-refid');
-        const urlInp  = body.querySelector('#it-url');
-        const kktpInp = body.querySelector('#it-kktp');
-        const linkWrp = body.querySelector('#it-link-wrap');
-        const modSel  = body.querySelector('#it-modul');
-        const topSel  = body.querySelector('#it-topik');
+        const typeEl    = body.querySelector('#it-type');
+        const refWrap   = body.querySelector('#it-ref-wrap');
+        const refSel    = body.querySelector('#it-ref');
+        const refInp    = body.querySelector('#it-refid');
+        const urlRow    = body.querySelector('#it-url-row');
+        const urlInp    = body.querySelector('#it-url');
+        const kktpInp   = body.querySelector('#it-kktp');
+        const linkWrp   = body.querySelector('#it-link-wrap');
+        const modSel    = body.querySelector('#it-modul');
+        const topSel    = body.querySelector('#it-topik');
+        const quizBox   = body.querySelector('#it-quiz-box');
+        const quizMode  = body.querySelector('#it-quiz-mode');
+        const quizBWrap = body.querySelector('#it-quiz-builder-wrap');
+        const viewWrp   = body.querySelector('#it-viewmode-wrap');
+        const viewSel   = body.querySelector('#it-viewmode');
 
         const populateTopics = () => {
           if (!modSel || !topSel) return;
@@ -943,12 +1175,19 @@
 
         const syncDynamicFields = () => {
           const t = typeEl.value;
+          const supportsQuiz = t === 'ASESMEN_AWAL' || t === 'PENGAYAAN_MODUL';
+          const isNativeQuiz = supportsQuiz && quizMode.value === 'NATIVE';
           const needLkpd = t === 'LKPD';
-          const needSum  = ['SUMATIF_MODUL', 'REMEDIAL_MODUL', 'SAS', 'REMEDIAL_SAS', 'ASESMEN_AWAL'].includes(t);
-          const isRem    = t === 'REMEDIAL_MODUL' || t === 'REMEDIAL_SAS';
+          const needSum  = ['SUMATIF_MODUL', 'REMEDIAL_MODUL', 'SAS', 'REMEDIAL_SAS'].includes(t) || (t === 'ASESMEN_AWAL' && !isNativeQuiz);
+          const isLinkedPost = t === 'REMEDIAL_MODUL' || t === 'REMEDIAL_SAS' || t === 'PENGAYAAN_MODUL';
+          const showViewMode = (t === 'MATERI') || (t === 'PENGAYAAN_MODUL' && !isNativeQuiz);
 
-          linkWrp.classList.toggle('hidden', !isRem);
+          quizBox.classList.toggle('hidden', !supportsQuiz);
+          quizBWrap.classList.toggle('hidden', !isNativeQuiz);
+          viewWrp.classList.toggle('hidden', !showViewMode);
+          linkWrp.classList.toggle('hidden', !isLinkedPost);
           refWrap.classList.toggle('hidden', !(needLkpd || needSum));
+          urlRow.classList.toggle('hidden', isNativeQuiz);
 
           if (needLkpd) {
             refSel.innerHTML = `<option value="">— Pilih dari Katalog LKPD —</option>` +
@@ -975,28 +1214,20 @@
           if (jEl && !jEl.value.trim() && opt.dataset.title) jEl.value = opt.dataset.title;
         });
 
-        typeEl.addEventListener('change', syncDynamicFields);
-        if (modSel) modSel.addEventListener('change', populateTopics);
-        populateTopics();
-        syncDynamicFields();
-
-        foot.querySelector('#btn-save-item').onclick = async () => {
-          const judul = body.querySelector('#it-judul').value.trim();
-          if (!judul) return window.toast('Judul Aktivitas wajib diisi.', 'warning');
+        body.querySelector('#btn-launch-quiz-builder').addEventListener('click', () => {
+          if (typeof window.openQuizBuilderModal !== 'function') {
+            return window.toast('Komponen Editor Kuis belum termuat.', 'error');
+          }
           const covered = Array.from(body.querySelectorAll('.it-cov:checked')).map(cb => cb.value);
-
-          await window.apiPost('saveItem', {
+          const draftItem = {
+            ...(item || {}),
             itemId: item?.itemId || '',
             scope,
-            subject: ws.subject,
-            kelas: ws.kelas,
-            semester: ws.semester !== 'ALL' ? ws.semester : 'Ganjil',
-            tahunAjaran: ws.tahunAjaran !== 'ALL' ? ws.tahunAjaran : window.LMS_CONFIG.DEFAULT_TA,
             modulId: modSel ? modSel.value : '',
             topikId: topSel ? topSel.value : '',
             itemType: typeEl.value,
             urutan: Number(body.querySelector('#it-urut').value || 1),
-            judul,
+            judul: body.querySelector('#it-judul').value.trim(),
             deskripsi: body.querySelector('#it-desk').value.trim(),
             url: urlInp.value.trim(),
             refId: refInp.value.trim(),
@@ -1007,8 +1238,63 @@
             startAt: body.querySelector('#it-start').value,
             endAt: body.querySelector('#it-end').value,
             lockRule: body.querySelector('#it-lock').value,
+            config: { ...itemConfig, quizMode: 'NATIVE' }
+          };
+          window.openQuizBuilderModal({
+            initialConfig: draftItem.config,
+            title: `Atur Soal Kuis: ${draftItem.judul || 'Asesmen Awal'}`,
+            onSave: (finalCfg) => {
+              openItemModal({ ...draftItem, config: finalCfg }, { scope, config: finalCfg });
+            }
+          });
+        });
+
+        typeEl.addEventListener('change', syncDynamicFields);
+        quizMode.addEventListener('change', syncDynamicFields);
+        if (modSel) modSel.addEventListener('change', populateTopics);
+        populateTopics();
+        syncDynamicFields();
+
+        foot.querySelector('#btn-save-item').onclick = async () => {
+          const judul = body.querySelector('#it-judul').value.trim();
+          if (!judul) return window.toast('Judul Aktivitas wajib diisi.', 'warning');
+          const t = typeEl.value;
+          const supportsQuiz = t === 'ASESMEN_AWAL' || t === 'PENGAYAAN_MODUL';
+          const isNativeQuiz = supportsQuiz && quizMode.value === 'NATIVE';
+          if (isNativeQuiz && !(Array.isArray(itemConfig.questions) && itemConfig.questions.length)) {
+            return window.toast('Klik "Susun Soal Kuis" terlebih dahulu untuk mengisi minimal 1 soal.', 'warning');
+          }
+          const covered = Array.from(body.querySelectorAll('.it-cov:checked')).map(cb => cb.value);
+          const finalConfig = { ...itemConfig };
+          if (supportsQuiz) finalConfig.quizMode = quizMode.value;
+          if (t === 'MATERI' || (t === 'PENGAYAAN_MODUL' && !isNativeQuiz)) {
+            finalConfig.viewMode = viewSel.value;
+          }
+
+          await window.apiPost('saveItem', {
+            itemId: item?.itemId || '',
+            scope,
+            subject: ws.subject,
+            kelas: ws.kelas,
+            semester: ws.semester !== 'ALL' ? ws.semester : 'Ganjil',
+            tahunAjaran: ws.tahunAjaran !== 'ALL' ? ws.tahunAjaran : window.LMS_CONFIG.DEFAULT_TA,
+            modulId: modSel ? modSel.value : '',
+            topikId: topSel ? topSel.value : '',
+            itemType: t,
+            urutan: Number(body.querySelector('#it-urut').value || 1),
+            judul,
+            deskripsi: body.querySelector('#it-desk').value.trim(),
+            url: isNativeQuiz ? '' : urlInp.value.trim(),
+            refId: isNativeQuiz ? '' : refInp.value.trim(),
+            kktp: Number(kktpInp.value || 75),
+            remedialPolicy: body.querySelector('#it-rempol').value,
+            linkedItemId: body.querySelector('#it-link').value,
+            coveredModulIds: covered,
+            startAt: body.querySelector('#it-start').value,
+            endAt: body.querySelector('#it-end').value,
+            lockRule: body.querySelector('#it-lock').value,
             minReadSec: 0,
-            config: {}
+            config: finalConfig
           }, { loadingText: 'Menyimpan aktivitas...' });
 
           window.closeModal();
@@ -1024,7 +1310,7 @@
     const ws = window.AppState.workspace;
     window.openModal({
       title: tp ? 'Edit Tujuan Pembelajaran' : 'Tambah Tujuan Pembelajaran',
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         <div class="form-row">
           <div class="form-group"><label>Kode TP *</label><input id="tpf-kode" type="text" value="${window.esc(tp?.kodeTp || '')}" placeholder="TP.4.1" /></div>
@@ -1067,7 +1353,7 @@
     const isGuru = tipe !== 'REFLEKSI_SISWA';
     window.openModal({
       title: isGuru ? 'Isi Refleksi Guru / TP' : 'Isi Refleksi Belajar',
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         ${isGuru ? `
           <div class="form-group"><label>Jenis Refleksi</label>
@@ -1129,7 +1415,7 @@
 
     window.openModal({
       title: 'Tambah Override Siswa',
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         <div class="form-group"><label>Siswa *</label>
           <select id="ov-siswa">

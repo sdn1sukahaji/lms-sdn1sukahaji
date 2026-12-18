@@ -16,6 +16,13 @@
     raporNisn: ''
   };
 
+  window.openAnalyticsForPackage = function (subject, sumatifId, kelas) {
+    AnalState.subject = subject || '';
+    AnalState.sumatifId = sumatifId || 'ALL';
+    AnalState.kelas = kelas || (window.AppState.subjectFilter && window.AppState.subjectFilter.kelas) || 'ALL';
+    return window.navigateTo('analytics');
+  };
+
   function getAllowedClasses() {
     const permCls = (window.AppState.permissions && window.AppState.permissions.allowedClasses) || [];
     return permCls.length ? permCls.map(window.normalizeKelas) : window.LMS_CONFIG.CLASSES;

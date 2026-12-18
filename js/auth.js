@@ -176,8 +176,8 @@
       window.AppState.subjects = Array.isArray(rawSubs) ? rawSubs : [];
       window.AppState.moduleCounts = res.moduleCounts || (res.data && res.data.moduleCounts) || {};
 
-      // Katalog LKPD & Sumatif
-      window.AppState.lkpdCatalog    = res.lkpdCatalog || res.katalogLkpd || res.lkpdList || [];
+      // Katalog LKPD & Sumatif (dukung variasi nama properti dari berbagai versi GAS)
+      window.AppState.lkpdCatalog    = res.lkpdCatalog || res.katalogLKPD || res.katalogLkpd || res.katalog || res.lkpdList || [];
       window.AppState.sumatifCatalog = res.sumatifCatalog || res.katalogSumatif || res.sumatifList || [];
 
       // Transaksi/Submission (ambil juga fallback endpoint khusus agar kompatibel penuh)

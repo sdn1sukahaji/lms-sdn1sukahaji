@@ -17,7 +17,7 @@
     const subjects = getSubjectNames();
     window.openModal({
       title: isEdit ? 'Edit Katalog LKPD' : 'Publikasi LKPD Digital Baru',
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         <div class="form-group">
           <label>ID LKPD * (harus sama dengan ID di file LKPD HTML)</label>
@@ -80,7 +80,7 @@
     const subjects = getSubjectNames();
     window.openModal({
       title: isEdit ? 'Edit Katalog Sumatif' : 'Publikasi Penilaian Sumatif Baru',
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         <div class="form-group">
           <label>ID Sumatif * (harus sama dengan sumatifId di file HTML)</label>
@@ -162,7 +162,7 @@
     const isLkpd = sub.kind === 'LKPD';
     window.openModal({
       title: `Revisi Nilai ${sub.kind} — ${sub.nama}`,
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         <div class="alert-info" style="font-size:12.5px;">
           Paket: <strong>${window.esc(sub.title)}</strong> (${window.esc(sub.subject)})<br />
@@ -375,7 +375,7 @@
     const kList = new Set(Array.isArray(subj?.kelasList) ? subj.kelasList : window.LMS_CONFIG.CLASSES);
     window.openModal({
       title: isEdit ? 'Edit Mata Pelajaran' : 'Tambah Mata Pelajaran Baru',
-      size: 'sm',
+      size: 'md',
       bodyHtml: `
         <div class="form-group"><label>Nama Mata Pelajaran *</label><input id="sc-name" type="text" value="${window.esc(subj?.name || '')}" placeholder="Contoh: Matematika" /></div>
         <div class="form-row">
