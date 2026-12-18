@@ -45,6 +45,7 @@
     };
     const payload = { token: token || '', user: cleanUser, savedAt: Date.now() };
     localStorage.setItem(window.LMS_CONFIG.SESSION_KEY, JSON.stringify(payload));
+    if (cleanUser.username) localStorage.setItem('sdn1_sso_user', cleanUser.username);
     window.AppState.session = payload;
     window.AppState.token = payload.token;
     window.AppState.user = cleanUser;
@@ -58,6 +59,9 @@
 
   function clearSession() {
     localStorage.removeItem(window.LMS_CONFIG.SESSION_KEY);
+    localStorage.removeItem('sdn1_sso_user');
+    localStorage.removeItem('sdn1_sso_token');
+    localStorage.removeItem('userSession');
     window.AppState.session = null;
     window.AppState.token = '';
     window.AppState.user = null;
@@ -180,13 +184,13 @@
       window.AppState.lkpdSubmissions    = res.lkpdSubmissions || res.lkpdData || [];
       window.AppState.sumatifSubmissions = res.sumatifSubmissions || res.sumatifData || [];
 
-      if (!window.AppState.lkpdSubmissions.length) {
+      if (!window.AppState.lkpdSubmissions.length && window.getUserRole() !== 'Siswa') {
         try {
           const lRes = await window.apiPost('getDashboardData', {}, { silent: true });
           window.AppState.lkpdSubmissions = lRes.data || [];
         } catch { /* biarkan kosong jika tidak diizinkan */ }
       }
-      if (!window.AppState.sumatifSubmissions.length) {
+      if (!window.AppState.sumatifSubmissions.length && window.getUserRole() !== 'Siswa') {
         try {
           const sRes = await window.apiPost('getSumatifDashboardData', {}, { silent: true });
           window.AppState.sumatifSubmissions = sRes.data || [];
@@ -392,20 +396,54 @@
       }
     });
 
-    // Cek SSO URL (?sso=...) dari Portal SIMS
+    // Cek SSO URL (?sso_user=...&sso_token=... atau ?sso=...) & localStorage dari Portal SIMS
     const urlParams = new URLSearchParams(window.location.search);
-    const ssoToken = urlParams.get('sso') || urlParams.get('ssoToken');
-    if (ssoToken) {
+    const ssoUserParam  = urlParams.get('sso_user') || urlParams.get('ssoUsername') || '';
+    const ssoTokenParam = urlParams.get('sso_token') || urlParams.get('ssoToken') || urlParams.get('sso') || '';
+    const ssoUsername   = ssoUserParam || localStorage.getItem('sdn1_sso_user') || '';
+    const ssoToken      = ssoTokenParam || localStorage.getItem('sdn1_sso_token') || '';
+    const hasExplicitSsoQuery = Boolean(ssoUserParam || ssoTokenParam);
+
+    const stored = loadStoredSession();
+    if (!hasExplicitSsoQuery && stored) {
+      window.AppState.session = stored;
+      window.AppState.token = stored.token;
+      window.AppState.user = stored.user;
+
       try {
-        const res = await window.apiPost('verifySSO', { ssoToken, token: ssoToken }, {
+        const vRes = await window.apiPost('validateSession', { token: stored.token }, {
+          loadingText: 'Memulihkan sesi...',
+          silent: true
+        });
+        if (vRes && vRes.status === 'success') {
+          if (vRes.user) saveSession(vRes.token || stored.token, vRes.user);
+          showAppShell();
+          await window.refreshAllPortalData(false);
+          await window.navigateTo('dashboard');
+          return;
+        }
+      } catch {
+        // Jika validasi token gagal, lanjut cek SSO dari SIMS sebelum menampilkan login
+      }
+    }
+
+    if (ssoUsername && ssoToken) {
+      try {
+        const verifyPayload = ssoToken.includes('.')
+          ? { token: ssoToken, ssoUsername, ssoToken }
+          : { ssoUsername, ssoToken };
+        const res = await window.apiPost('verifySSO', verifyPayload, {
           loadingText: 'Memverifikasi akses SSO...',
           silent: true
         });
         if (res && res.status === 'success' && res.user) {
           saveSession(res.token || ssoToken, res.user);
-          // Bersihkan query SSO dari URL browser
+          if (ssoToken && !ssoToken.includes('.')) localStorage.setItem('sdn1_sso_token', ssoToken);
           urlParams.delete('sso');
           urlParams.delete('ssoToken');
+          urlParams.delete('sso_user');
+          urlParams.delete('ssoUsername');
+          urlParams.delete('sso_token');
           const cleanUrl = window.location.pathname + (urlParams.toString() ? '?' + urlParams.toString() : '');
           window.history.replaceState({}, '', cleanUrl);
           showAppShell();
@@ -418,35 +456,8 @@
       }
     }
 
-    // Validasi sesi lokal
-    const stored = loadStoredSession();
-    if (!stored) {
-      showLoginScreen('');
-      return;
-    }
-
-    window.AppState.session = stored;
-    window.AppState.token = stored.token;
-    window.AppState.user = stored.user;
-
-    try {
-      const vRes = await window.apiPost('validateSession', { token: stored.token }, {
-        loadingText: 'Memulihkan sesi...',
-        silent: true
-      });
-      if (vRes && vRes.status === 'success') {
-        if (vRes.user) saveSession(vRes.token || stored.token, vRes.user);
-        showAppShell();
-        await window.refreshAllPortalData(false);
-        await window.navigateTo('dashboard');
-      } else {
-        clearSession();
-        showLoginScreen('Sesi Anda sudah berakhir. Silakan masuk kembali.');
-      }
-    } catch {
-      // Jika gagal jaringan sementara, tetap arahkan ke login aman
-      showLoginScreen('Tidak dapat memverifikasi sesi ke server. Silakan masuk kembali.');
-    }
+    clearSession();
+    showLoginScreen(stored ? 'Sesi Anda sudah berakhir. Silakan masuk kembali.' : '');
   }
 
   if (document.readyState === 'loading') {
