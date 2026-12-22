@@ -215,7 +215,7 @@
         <button type="button" class="tab-btn ${activeTab === 'tp' ? 'active' : ''}" data-tab="tp">${window.icon('target', 15)} Master TP (${(ws.tpList || []).length})</button>
         <button type="button" class="tab-btn ${activeTab === 'refleksi' ? 'active' : ''}" data-tab="refleksi">${window.icon('message', 15)} Refleksi</button>
         ${isStaff ? `<button type="button" class="tab-btn ${activeTab === 'override' ? 'active' : ''}" data-tab="override">${window.icon('unlock', 15)} Override (${(ws.overrides || []).length})</button>` : ''}
-        ${isStaff ? `<button type="button" class="tab-btn ${activeTab === 'rekap' ? 'active' : ''}" data-tab="rekap">${window.icon('chart', 15)} Rekap Mapel</button>` : ''}
+        ${isStaff ? `<button type="button" class="tab-btn ${activeTab === 'rekap' ? 'active' : ''}" data-tab="rekap">${window.icon('chart', 15)} Rekap Nilai &amp; TP</button>` : ''}
       </div>
 
       <div id="ws-tab-content"></div>

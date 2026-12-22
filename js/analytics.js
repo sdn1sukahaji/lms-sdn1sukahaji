@@ -34,12 +34,606 @@
       .filter(Boolean);
   }
 
+  let MasterySubTab = 'tp'; // 'tp' | 'sumatif'
+  let MasteryViewMode = 'effective'; // 'effective' | 'raw'
+
+  function ensureXlsxLoaded() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    return new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      sc.onload = () => window.XLSX ? resolve(window.XLSX) : reject(new Error('Library Excel tidak tersedia.'));
+      sc.onerror = () => reject(new Error('Gagal memuat library Excel dari CDN. Periksa koneksi internet Anda.'));
+      document.head.appendChild(sc);
+    });
+  }
+
+  function assignRanksByField(rows, valGetter) {
+    const valid = rows
+      .map((r, idx) => ({ idx, val: valGetter(r) }))
+      .filter(x => x.val !== null && x.val !== undefined && !Number.isNaN(Number(x.val)));
+    valid.sort((a, b) => Number(b.val) - Number(a.val));
+    const ranks = {};
+    let curRank = 0, lastVal = null;
+    valid.forEach((x, i) => {
+      const num = Number(x.val);
+      if (lastVal === null || num < lastVal) {
+        curRank = i + 1;
+        lastVal = num;
+      }
+      ranks[x.idx] = curRank;
+    });
+    return ranks;
+  }
+
+  function computeFairTpKatrol(rep, { targetTp = 'ALL', method = 'PROPORTIONAL_ALL', kktp = 75, targetMax = 95 }) {
+    const tpCols = rep.tpColumns || [];
+    const rows   = rep.studentRows || [];
+    const targetCodes = targetTp === 'ALL' ? tpCols.map(t => t.code) : [targetTp];
+    const adjustments = [];
+    const affectedTps = [];
+
+    // Simpan peta nilai efektif hasil simulasi untuk menghitung rata-rata & peringkat baru
+    const simTpMap = {}; // nisn -> { code -> newVal }
+    rows.forEach(r => {
+      simTpMap[r.nisn] = {};
+      tpCols.forEach(tc => {
+        const c = (r.tpScores && r.tpScores[tc.code]) || {};
+        simTpMap[r.nisn][tc.code] = (c.effectivePct !== null && c.effectivePct !== undefined) ? Number(c.effectivePct) : null;
+      });
+    });
+
+    targetCodes.forEach(code => {
+      const entries = [];
+      rows.forEach(r => {
+        const cell = (r.tpScores && r.tpScores[code]) || {};
+        if (cell.rawPct !== null && cell.rawPct !== undefined && !Number.isNaN(Number(cell.rawPct))) {
+          entries.push({ nisn: r.nisn, nama: r.nama, raw: Number(cell.rawPct) });
+        }
+      });
+      if (!entries.length) return;
+      const below = entries.filter(e => e.raw < kktp);
+      if (!below.length) return;
+
+      affectedTps.push(code);
+      const minRaw = Math.min(...entries.map(e => e.raw));
+      const maxRaw = Math.max(...entries.map(e => e.raw));
+      const above  = entries.filter(e => e.raw >= kktp);
+      const minAbove = above.length ? Math.min(...above.map(e => e.raw)) : null;
+      const minBelow = Math.min(...below.map(e => e.raw));
+      const maxBelow = Math.max(...below.map(e => e.raw));
+
+      entries.forEach(e => {
+        let newVal = e.raw;
+        if (method === 'PROPORTIONAL_ALL') {
+          const effTargetMax = Math.min(100, Math.max(Number(targetMax || 95), maxRaw, kktp));
+          if (maxRaw === minRaw) {
+            newVal = kktp;
+          } else {
+            newVal = Math.round(kktp + ((e.raw - minRaw) / (maxRaw - minRaw)) * (effTargetMax - kktp));
+          }
+          newVal = Math.max(e.raw, Math.min(100, newVal));
+        } else {
+          // BELOW_KKTP_ONLY: siswa sudah >= KKTP tetap, < KKTP dinaikkan berjenjang aman tanpa menyalip >= KKTP
+          if (e.raw < kktp) {
+            const safeUpper = (minAbove !== null) ? Math.max(kktp, minAbove - 1) : kktp;
+            if (maxBelow === minBelow || safeUpper <= kktp) {
+              newVal = kktp;
+            } else {
+              newVal = Math.round(kktp + ((e.raw - minBelow) / (maxBelow - minBelow)) * (safeUpper - kktp));
+            }
+            newVal = Math.max(e.raw, Math.min(100, newVal));
+          }
+        }
+
+        simTpMap[e.nisn][code] = newVal;
+        if (newVal !== e.raw || method === 'PROPORTIONAL_ALL') {
+          adjustments.push({
+            nisn: e.nisn,
+            nama: e.nama,
+            tpCode: code,
+            rawScore: e.raw,
+            adjustedScore: newVal,
+            delta: newVal - e.raw
+          });
+        }
+      });
+    });
+
+    // Hitung peringkat sebelum & sesudah simulasi berdasarkan rata-rata seluruh TP siswa
+    const rawRanks = assignRanksByField(rows, r => r.tpAvgRaw);
+    const simAvgs = {};
+    rows.forEach(r => {
+      const vals = tpCols.map(tc => simTpMap[r.nisn][tc.code]).filter(v => v !== null && v !== undefined);
+      simAvgs[r.nisn] = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+    });
+    const simRanks = assignRanksByField(rows, r => simAvgs[r.nisn]);
+
+    const previewRows = adjustments.map(a => {
+      const rIdx = rows.findIndex(r => r.nisn === a.nisn);
+      return {
+        ...a,
+        rawAvg: rIdx >= 0 ? rows[rIdx].tpAvgRaw : null,
+        simAvg: simAvgs[a.nisn],
+        rankBefore: rIdx >= 0 ? (rawRanks[rIdx] || '-') : '-',
+        rankAfter: rIdx >= 0 ? (simRanks[rIdx] || '-') : '-'
+      };
+    });
+
+    return { adjustments, previewRows, affectedTps, simTpMap, simAvgs, rawRanks, simRanks };
+  }
+
+  function openTpKatrolModal(rep, onSaved) {
+    const tpCols = rep.tpColumns || [];
+    const rows   = rep.studentRows || [];
+    const defaultKktp = Number(rep.defaultKktp || window.LMS_CONFIG.DEFAULT_KKTP || 75);
+
+    if (!tpCols.length) {
+      return window.toast('Belum ada data Tujuan Pembelajaran (TP) dari Sumatif yang sudah dinilai.', 'warning');
+    }
+
+    // Cari nilai maksimum asli di kelas untuk default Target Maks yang aman
+    let maxObserved = defaultKktp;
+    rows.forEach(r => {
+      tpCols.forEach(tc => {
+        const sc = (r.tpScores && r.tpScores[tc.code]) || {};
+        if (sc.rawPct !== null && sc.rawPct !== undefined && Number(sc.rawPct) > maxObserved) {
+          maxObserved = Number(sc.rawPct);
+        }
+      });
+    });
+    const defaultTargetMax = Math.min(100, Math.max(maxObserved, Math.min(100, defaultKktp + 20)));
+
+    window.openModal({
+      title: `✨ Naikkan Nilai < KKTP (Adil & Menjaga Peringkat) — ${rep.subject}`,
+      size: 'xl',
+      bodyHtml: `
+        <div class="alert-info" style="margin-bottom:14px;font-size:13.5px;">
+          Nilai asli Sumatif siswa tetap tersimpan aman di database. Fitur ini menghitung penyesuaian yang adil agar siswa di bawah KKTP mencapai ketuntasan tanpa menggeser peringkat secara tidak adil.
+        </div>
+
+        <div class="form-row-3" style="background:var(--surface-2);padding:14px 16px;border-radius:14px;border:1px solid var(--border);margin-bottom:14px;">
+          <div class="form-group">
+            <label>Pilih Tujuan Pembelajaran (TP)</label>
+            <select id="kt-tp">
+              <option value="ALL">Semua TP yang Memiliki Nilai &lt; KKTP</option>
+              ${tpCols.map(tc => `<option value="${window.esc(tc.code)}">${window.esc(tc.code)} — ${window.esc(tc.title)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Metode Penambahan Nilai</label>
+            <select id="kt-method">
+              <option value="PROPORTIONAL_ALL">Skala Proporsional Utuh (Peringkat 100% Terjaga)</option>
+              <option value="BELOW_KKTP_ONLY">Khusus Siswa &lt; KKTP Saja (Siswa Tuntas Tetap)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Batas KKTP</label>
+            <input id="kt-kktp" type="number" min="1" max="100" value="${defaultKktp}" />
+          </div>
+        </div>
+
+        <div id="kt-max-wrap" class="form-row" style="margin-bottom:14px;align-items:center;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Target Nilai Tertinggi (Skala Proporsional, otomatis &ge; nilai tertinggi asli)</label>
+            <input id="kt-max" type="number" min="${defaultKktp}" max="100" value="${defaultTargetMax}" />
+          </div>
+          <div id="kt-method-desc" class="text-muted" style="font-size:13px;padding-top:18px;"></div>
+        </div>
+
+        <div id="kt-summary" style="margin-bottom:12px;"></div>
+        <div id="kt-preview" style="max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:12px;"></div>
+      `,
+      footerHtml: `
+        ${rep.hasSavedKatrol ? `<button type="button" class="btn btn-outline" id="kt-reset" style="margin-right:auto;color:var(--danger-text);">${window.icon('refresh', 14)} Reset ke Nilai Asli</button>` : ''}
+        <button type="button" class="btn btn-ghost" onclick="window.closeModal()">Batal</button>
+        <button type="button" class="btn btn-primary" id="kt-save">${window.icon('check', 15)} Terapkan &amp; Simpan Penyesuaian</button>
+      `,
+      onOpen: (body, foot) => {
+        const tpSel   = body.querySelector('#kt-tp');
+        const methSel = body.querySelector('#kt-method');
+        const kktpInp = body.querySelector('#kt-kktp');
+        const maxInp  = body.querySelector('#kt-max');
+        const maxWrap = body.querySelector('#kt-max-wrap');
+        const descEl  = body.querySelector('#kt-method-desc');
+        const sumEl   = body.querySelector('#kt-summary');
+        const prevEl  = body.querySelector('#kt-preview');
+        let latestResult = null;
+
+        const updatePreview = () => {
+          const method = methSel.value;
+          const kktp   = Math.max(1, Math.min(100, Number(kktpInp.value || 75)));
+          const tMax   = Math.max(kktp, Math.min(100, Number(maxInp.value || 95)));
+          maxWrap.querySelector('#kt-max').disabled = (method !== 'PROPORTIONAL_ALL');
+          descEl.innerHTML = method === 'PROPORTIONAL_ALL'
+            ? 'Semua nilai pada TP terkait dipetakan proporsional dari rentang <code>[Min Asli .. Maks Asli]</code> ke <code>[KKTP .. Target Maks]</code> sehingga selisih nilai proporsional dan ranking tidak pernah tertukar.'
+            : 'Siswa yang sudah tuntas (&ge; KKTP) nilainya tetap. Siswa &lt; KKTP dinaikkan berjenjang ke batas KKTP (atau maksimal 1 poin di bawah siswa tuntas terendah) agar tidak menyalip siswa yang tuntas murni.';
+
+          latestResult = computeFairTpKatrol(rep, {
+            targetTp: tpSel.value,
+            method,
+            kktp,
+            targetMax: tMax
+          });
+
+          const changedCount = latestResult.previewRows.filter(x => x.delta > 0).length;
+          if (!latestResult.previewRows.length) {
+            sumEl.innerHTML = `<div class="alert-success">Semua siswa pada pilihan TP ini sudah mencapai atau melampaui KKTP (${kktp}). Tidak ada nilai yang perlu dinaikkan.</div>`;
+            prevEl.innerHTML = `<div class="text-muted text-center" style="padding:24px;">Tidak ada data di bawah KKTP.</div>`;
+            return;
+          }
+
+          sumEl.innerHTML = `
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <span class="badge badge-primary">TP Terdampak: ${latestResult.affectedTps.map(window.esc).join(', ')}</span>
+              <span class="badge badge-success">${changedCount} nilai siswa dinaikkan</span>
+              <span class="badge badge-info">Total baris tersimpan: ${latestResult.previewRows.length}</span>
+            </div>`;
+
+          prevEl.innerHTML = `
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Siswa</th>
+                  <th>Kode TP</th>
+                  <th>Nilai Asli</th>
+                  <th>Penambahan</th>
+                  <th>Nilai Baru</th>
+                  <th>Peringkat Rata TP</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${latestResult.previewRows.map(pr => `
+                  <tr>
+                    <td><strong>${window.esc(pr.nama)}</strong><div class="text-soft" style="font-size:11.5px;">${window.esc(pr.nisn)}</div></td>
+                    <td><span class="badge badge-neutral">${window.esc(pr.tpCode)}</span></td>
+                    <td class="${pr.rawScore >= kktp ? 'score-pass' : 'score-fail'}">${pr.rawScore}</td>
+                    <td>${pr.delta > 0 ? `<span class="badge badge-success">+${pr.delta}</span>` : `<span class="badge badge-neutral">0</span>`}</td>
+                    <td><strong class="score-pass">${pr.adjustedScore}</strong></td>
+                    <td>
+                      <span class="badge badge-neutral">#${pr.rankBefore} &rarr; #${pr.rankAfter}</span>
+                      ${pr.rankBefore === pr.rankAfter ? '<span class="badge badge-success" style="margin-left:4px;">Tetap</span>' : ''}
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>`;
+        };
+
+        tpSel.addEventListener('change', updatePreview);
+        methSel.addEventListener('change', updatePreview);
+        kktpInp.addEventListener('input', updatePreview);
+        maxInp.addEventListener('input', updatePreview);
+        updatePreview();
+
+        foot.querySelector('#kt-save').onclick = async () => {
+          if (!latestResult || !latestResult.adjustments.length) {
+            return window.toast('Tidak ada nilai di bawah KKTP untuk disesuaikan.', 'warning');
+          }
+          const kktp = Math.max(1, Math.min(100, Number(kktpInp.value || 75)));
+          const tMax = Math.max(kktp, Math.min(100, Number(maxInp.value || 95)));
+          const res = await window.apiPost('saveTpScoreAdjustments', {
+            subject: rep.subject,
+            kelas: rep.kelas,
+            semester: rep.semester || 'ALL',
+            tahunAjaran: rep.tahunAjaran || 'ALL',
+            method: methSel.value,
+            kktp: kktp,
+            params: { targetTp: tpSel.value, targetMax: tMax },
+            adjustments: latestResult.adjustments
+          }, { loadingText: 'Menyimpan penyesuaian nilai...' });
+          window.closeModal();
+          window.toast(res.message || 'Penyesuaian nilai berhasil disimpan!', 'success');
+          if (typeof onSaved === 'function') onSaved();
+        };
+
+        const resetBtn = foot.querySelector('#kt-reset');
+        if (resetBtn) {
+          resetBtn.onclick = async () => {
+            const tpLabel = tpSel.value === 'ALL' ? 'semua TP' : tpSel.value;
+            const ok = await window.confirmDialog({
+              title: 'Reset ke Nilai Asli Sumatif',
+              message: `Kembalikan nilai ${tpLabel} pada ${rep.subject} (${rep.kelas}) ke nilai asli Sumatif?`,
+              okText: 'Ya, Reset', okClass: 'btn-danger'
+            });
+            if (!ok) return;
+            const res = await window.apiPost('resetTpScoreAdjustments', {
+              subject: rep.subject,
+              kelas: rep.kelas,
+              semester: rep.semester || 'ALL',
+              tahunAjaran: rep.tahunAjaran || 'ALL',
+              tpCode: tpSel.value
+            }, { loadingText: 'Mengembalikan nilai asli...' });
+            window.closeModal();
+            window.toast(res.message || 'Nilai berhasil dikembalikan ke Nilai Asli.', 'success');
+            if (typeof onSaved === 'function') onSaved();
+          };
+        }
+      }
+    });
+  }
+
+  function buildTpReportExportModel(rep, useRawMode) {
+    const tpCols = rep.tpColumns || [];
+    const rows   = rep.studentRows || [];
+    const kktp   = Number(rep.defaultKktp || 75);
+    const ranks  = assignRanksByField(rows, r => useRawMode ? r.tpAvgRaw : r.tpAvgEffective);
+
+    const preparedRows = rows.map((r, idx) => {
+      const tpVals = {};
+      tpCols.forEach(tc => {
+        const cell = (r.tpScores && r.tpScores[tc.code]) || {};
+        const v = useRawMode ? cell.rawPct : cell.effectivePct;
+        tpVals[tc.code] = {
+          val: (v !== null && v !== undefined) ? Number(v) : null,
+          raw: (cell.rawPct !== null && cell.rawPct !== undefined) ? Number(cell.rawPct) : null,
+          delta: Number(cell.delta || 0),
+          hasAdj: Boolean(cell.hasAdjustment && !useRawMode),
+          kktp: Number(cell.kktp || kktp)
+        };
+      });
+      const avg = useRawMode ? r.tpAvgRaw : r.tpAvgEffective;
+      const status = (avg === null || avg === undefined)
+        ? 'Belum Ada Nilai'
+        : (avg >= kktp ? 'Tuntas' : 'Perlu Bimbingan');
+      return {
+        no: idx + 1,
+        nisn: r.nisn,
+        nama: r.nama,
+        kelas: r.kelas,
+        tpVals,
+        avg: (avg !== null && avg !== undefined) ? Number(avg) : null,
+        rank: ranks[idx] || '-',
+        status
+      };
+    });
+
+    const tpSummaries = tpCols.map(tc => {
+      const nums = preparedRows.map(r => r.tpVals[tc.code].val).filter(v => v !== null);
+      const tuntas = nums.filter(v => v >= kktp).length;
+      return {
+        code: tc.code,
+        title: tc.title,
+        avg: nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : '-',
+        max: nums.length ? Math.max(...nums) : '-',
+        min: nums.length ? Math.min(...nums) : '-',
+        tuntasPct: nums.length ? Math.round((tuntas / nums.length) * 100) + '%' : '-'
+      };
+    });
+
+    const avgNums = preparedRows.map(r => r.avg).filter(v => v !== null);
+    const tuntasTotal = avgNums.filter(v => v >= kktp).length;
+
+    return {
+      kktp,
+      preparedRows,
+      tpSummaries,
+      overallAvg: avgNums.length ? Math.round(avgNums.reduce((a, b) => a + b, 0) / avgNums.length) : '-',
+      overallMax: avgNums.length ? Math.max(...avgNums) : '-',
+      overallMin: avgNums.length ? Math.min(...avgNums) : '-',
+      overallTuntasPct: avgNums.length ? `${tuntasTotal}/${avgNums.length} (${Math.round((tuntasTotal / avgNums.length) * 100)}%)` : '-'
+    };
+  }
+
+  async function exportTpMatrixExcel(rep, useRawMode) {
+    try {
+      const XLSX = await ensureXlsxLoaded();
+      const tpCols = rep.tpColumns || [];
+      const model  = buildTpReportExportModel(rep, useRawMode);
+      const modeLabel = useRawMode ? 'Nilai Asli Sumatif' : (rep.hasSavedKatrol ? 'Nilai Penyesuaian (Katrol KKTP)' : 'Nilai Asli Sumatif');
+      const totalCols = 3 + tpCols.length + 3; // No, NISN, Nama + TPs + Rata-rata, Peringkat, Status
+      const padRow = (arr) => {
+        const out = arr.slice();
+        while (out.length < totalCols) out.push('');
+        return out;
+      };
+
+      const aoa = [
+        padRow([window.LMS_CONFIG.SCHOOL_NAME.toUpperCase()]),
+        padRow([window.LMS_CONFIG.SCHOOL_SUB]),
+        padRow(['REKAP NILAI PER TUJUAN PEMBELAJARAN (TP) — SUMBER DATA SUMATIF']),
+        padRow([`Mata Pelajaran: ${rep.subject}`, '', `Kelas: ${rep.kelas}`, `KKTP: ${model.kktp}`, `Sumber Nilai: ${modeLabel}`]),
+        padRow([]),
+        ['No', 'NISN', 'Nama Siswa', ...tpCols.map(tc => tc.code), 'Rata-rata TP', 'Peringkat', 'Status Ketuntasan']
+      ];
+
+      model.preparedRows.forEach(r => {
+        aoa.push([
+          r.no,
+          r.nisn,
+          r.nama,
+          ...tpCols.map(tc => r.tpVals[tc.code].val !== null ? r.tpVals[tc.code].val : '-'),
+          r.avg !== null ? r.avg : '-',
+          r.rank,
+          r.status
+        ]);
+      });
+
+      aoa.push(['', '', 'Rata-rata Kelas', ...model.tpSummaries.map(s => s.avg), model.overallAvg, '', '']);
+      aoa.push(['', '', 'Nilai Tertinggi', ...model.tpSummaries.map(s => s.max), model.overallMax, '', '']);
+      aoa.push(['', '', 'Nilai Terendah',  ...model.tpSummaries.map(s => s.min), model.overallMin, '', '']);
+      aoa.push(['', '', 'Ketuntasan KKTP', ...model.tpSummaries.map(s => s.tuntasPct), model.overallTuntasPct, '', '']);
+
+      const ws1 = XLSX.utils.aoa_to_sheet(aoa);
+      ws1['!merges'] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } },
+        { s: { r: 1, c: 0 }, e: { r: 1, c: totalCols - 1 } },
+        { s: { r: 2, c: 0 }, e: { r: 2, c: totalCols - 1 } }
+      ];
+      ws1['!cols'] = [
+        { wch: 5 },
+        { wch: 15 },
+        { wch: 30 },
+        ...tpCols.map(() => ({ wch: 11 })),
+        { wch: 13 },
+        { wch: 11 },
+        { wch: 18 }
+      ];
+      ws1['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
+
+      const ws2 = XLSX.utils.json_to_sheet(tpCols.map((tc, i) => ({
+        No: i + 1,
+        Kode_TP: tc.code,
+        Deskripsi_Tujuan_Pembelajaran: tc.title,
+        Rata_Rata_Kelas: model.tpSummaries[i] ? model.tpSummaries[i].avg : '-',
+        Ketuntasan: model.tpSummaries[i] ? model.tpSummaries[i].tuntasPct : '-'
+      })));
+      ws2['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 62 }, { wch: 16 }, { wch: 14 }];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws1, 'Rekap_Nilai_TP');
+      XLSX.utils.book_append_sheet(wb, ws2, 'Daftar_TP');
+      const safeName = `Rekap_TP_${rep.subject}_${rep.kelas}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      XLSX.writeFile(wb, `${safeName}.xlsx`);
+      window.toast('File Excel siap cetak berhasil diunduh!', 'success');
+    } catch (err) {
+      window.toast('Gagal mengekspor Excel: ' + (err.message || err), 'error');
+    }
+  }
+
+  function printTpMatrixPdf(rep, useRawMode) {
+    const tpCols = rep.tpColumns || [];
+    const model  = buildTpReportExportModel(rep, useRawMode);
+    const modeLabel = useRawMode ? 'Nilai Asli Sumatif' : (rep.hasSavedKatrol ? 'Nilai Penyesuaian (Katrol Adil)' : 'Nilai Asli Sumatif');
+    const teacherName = (window.AppState.user && window.AppState.user.nama) || '........................................';
+    const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+    const win = window.open('', '_blank');
+    if (!win) {
+      return window.toast('Izinkan pop-up browser untuk membuka pratinjau cetak PDF.', 'warning');
+    }
+
+    const html = `<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Rekap Nilai TP — ${window.esc(rep.subject)} (${window.esc(rep.kelas)})</title>
+  <style>
+    @page { size: A4 landscape; margin: 11mm; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { margin: 0; color: #0f172a; font-size: 11px; line-height: 1.4; }
+    .kop { text-align: center; border-bottom: 2.5px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
+    .kop h1 { font-size: 15px; margin: 0; letter-spacing: 0.4px; }
+    .kop .sub { font-size: 11px; color: #334155; margin-top: 2px; }
+    .kop .title { font-size: 13px; font-weight: 700; margin-top: 6px; text-transform: uppercase; }
+    .meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; font-size: 11px; background: #f8fafc; border: 1px solid #cbd5e1; padding: 7px 10px; border-radius: 6px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    th, td { border: 1px solid #475569; padding: 5px 6px; text-align: center; }
+    th { background: #e2e8f0; font-weight: 700; font-size: 10.5px; }
+    td.left, th.left { text-align: left; }
+    .fail { color: #b91c1c; font-weight: 700; background: #fef2f2; }
+    .pass { color: #0f172a; }
+    .kat { font-size: 9px; color: #047857; font-weight: 700; margin-left: 2px; }
+    tfoot td { background: #f1f5f9; font-weight: 700; }
+    .tp-legend { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; margin-bottom: 14px; font-size: 10.5px; }
+    .tp-legend strong { display: block; margin-bottom: 4px; }
+    .tp-legend-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 16px; }
+    .ttd-row { display: flex; justify-content: space-between; margin-top: 14px; page-break-inside: avoid; }
+    .ttd-box { width: 250px; text-align: center; font-size: 11px; }
+    .ttd-space { height: 54px; }
+    .no-print-bar { background: #1e293b; color: #fff; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-radius: 6px; }
+    @media print { .no-print-bar { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="no-print-bar">
+    <span>Pratinjau Cetak PDF A4 Landscape — Gunakan opsi <strong>Save as PDF / Simpan sebagai PDF</strong> atau cetak langsung.</span>
+    <button onclick="window.print()" style="padding:6px 14px;font-weight:700;cursor:pointer;border:0;border-radius:6px;background:#4f46e5;color:#fff;">Cetak / Simpan PDF</button>
+  </div>
+  <div class="kop">
+    <h1>${window.esc(window.LMS_CONFIG.SCHOOL_NAME.toUpperCase())}</h1>
+    <div class="sub">${window.esc(window.LMS_CONFIG.SCHOOL_SUB)}</div>
+    <div class="title">Rekap Nilai Siswa per Tujuan Pembelajaran (TP) — Data Sumatif</div>
+  </div>
+  <div class="meta">
+    <div><strong>Mata Pelajaran:</strong> ${window.esc(rep.subject)}</div>
+    <div><strong>Kelas:</strong> ${window.esc(rep.kelas)}</div>
+    <div><strong>Semester / TA:</strong> ${window.esc(rep.semester || 'Semua')} / ${window.esc(rep.tahunAjaran || 'Semua')}</div>
+    <div><strong>KKTP:</strong> ${model.kktp}</div>
+    <div><strong>Mode Data:</strong> ${window.esc(modeLabel)}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:28px;">No</th>
+        <th style="width:86px;">NISN</th>
+        <th class="left" style="min-width:165px;">Nama Siswa</th>
+        ${tpCols.map(tc => `<th>${window.esc(tc.code)}</th>`).join('')}
+        <th style="width:62px;">Rata-rata</th>
+        <th style="width:46px;">Rank</th>
+        <th style="width:88px;">Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${model.preparedRows.map(r => `
+        <tr>
+          <td>${r.no}</td>
+          <td>${window.esc(r.nisn)}</td>
+          <td class="left"><strong>${window.esc(r.nama)}</strong></td>
+          ${tpCols.map(tc => {
+            const c = r.tpVals[tc.code];
+            if (c.val === null) return `<td>-</td>`;
+            const cls = c.val < model.kktp ? 'fail' : 'pass';
+            const tag = (c.hasAdj && c.delta > 0) ? `<span class="kat">+${c.delta}</span>` : '';
+            return `<td class="${cls}">${c.val}${tag}</td>`;
+          }).join('')}
+          <td><strong>${r.avg !== null ? r.avg : '-'}</strong></td>
+          <td>${r.rank}</td>
+          <td>${window.esc(r.status)}</td>
+        </tr>`).join('')}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="3" class="left">Rata-rata Kelas</td>
+        ${model.tpSummaries.map(s => `<td>${s.avg}</td>`).join('')}
+        <td>${model.overallAvg}</td>
+        <td>-</td>
+        <td>${model.overallTuntasPct}</td>
+      </tr>
+      <tr>
+        <td colspan="3" class="left">Ketuntasan (&ge; KKTP ${model.kktp})</td>
+        ${model.tpSummaries.map(s => `<td>${s.tuntasPct}</td>`).join('')}
+        <td colspan="3">${model.overallTuntasPct}</td>
+      </tr>
+    </tfoot>
+  </table>
+  ${tpCols.length ? `
+    <div class="tp-legend">
+      <strong>Keterangan Kode Tujuan Pembelajaran (TP):</strong>
+      <div class="tp-legend-grid">
+        ${tpCols.map(tc => `<div><strong>${window.esc(tc.code)}:</strong> ${window.esc(tc.title)}</div>`).join('')}
+      </div>
+    </div>` : ''}
+  <div class="ttd-row">
+    <div class="ttd-box">
+      <div>Mengetahui,</div>
+      <div>Kepala ${window.esc(window.LMS_CONFIG.SCHOOL_NAME)}</div>
+      <div class="ttd-space"></div>
+      <div><strong>................................................</strong></div>
+      <div>NIP. ........................................</div>
+    </div>
+    <div class="ttd-box">
+      <div>Cihaurbeuti, ${window.esc(todayStr)}</div>
+      <div>Guru Mata Pelajaran / Guru Kelas</div>
+      <div class="ttd-space"></div>
+      <div><strong>${window.esc(teacherName)}</strong></div>
+      <div>NIP. ........................................</div>
+    </div>
+  </div>
+  <script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 250); });</script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
+
   /* =========================================================================
-     1. TAB REKAP UTUH MAPEL (DIPANGGIL DARI RUANG MAPEL js/modules.js)
+     1. TAB REKAP UTUH MAPEL & REKAP NILAI PER TP (DIPANGGIL DARI RUANG MAPEL)
      ========================================================================= */
   window.renderSubjectMasteryTab = async function (target, workspace) {
     if (!target || !workspace) return;
-    target.innerHTML = `<div class="card text-center text-muted" style="padding:32px;">Menyusun rekap nilai utuh &amp; ketercapaian TP...</div>`;
+    target.innerHTML = `<div class="card text-center text-muted" style="padding:32px;">Menyusun rekap nilai per Tujuan Pembelajaran (TP) &amp; Sumatif...</div>`;
 
     try {
       const rep = await window.apiPost('getSubjectMasteryReport', {
@@ -49,10 +643,23 @@
         tahunAjaran: window.AppState.subjectFilter.tahunAjaran
       }, { silent: false });
 
-      const sum  = rep.summary || {};
-      const cols = rep.columns || [];
-      const rows = rep.studentRows || [];
-      const tps  = rep.tpMasteryChart || [];
+      const sum    = rep.summary || {};
+      const cols   = rep.columns || [];
+      const tpCols = rep.tpColumns || [];
+      const rows   = rep.studentRows || [];
+      const tps    = rep.tpMasteryChart || [];
+      const kktp   = Number(rep.defaultKktp || 75);
+      const isStaff = ['Admin', 'Guru', 'Kepala Sekolah'].includes(window.getUserRole());
+      const canKatrol = window.isTeacherOrAdmin();
+
+      const useRawMode = MasteryViewMode === 'raw';
+      const tpModel = buildTpReportExportModel(rep, useRawMode);
+      const belowKktpCount = rows.filter(r =>
+        tpCols.some(tc => {
+          const c = r.tpScores && r.tpScores[tc.code];
+          return c && c.effectivePct !== null && c.effectivePct < kktp;
+        })
+      ).length;
 
       target.innerHTML = `
         <div class="kpi-grid">
@@ -62,69 +669,146 @@
           </div>
           <div class="kpi-card">
             <div class="kpi-icon" style="background:var(--info-soft);color:var(--info);">${window.icon('chart', 20)}</div>
-            <div><div class="kpi-label">Rata-rata Kelas</div><div class="kpi-value">${sum.classAvg || 0}</div><div class="kpi-note">Nilai akhir efektif</div></div>
+            <div><div class="kpi-label">Rata-rata TP Kelas</div><div class="kpi-value">${tpModel.overallAvg}</div><div class="kpi-note">${useRawMode ? 'Nilai Asli Sumatif' : (rep.hasSavedKatrol ? 'Setelah Penyesuaian' : 'Nilai Sumatif')}</div></div>
           </div>
           <div class="kpi-card">
             <div class="kpi-icon" style="background:var(--success-soft);color:var(--success);">${window.icon('checkCircle', 20)}</div>
-            <div><div class="kpi-label">Ketuntasan Kelas</div><div class="kpi-value">${sum.tuntasPct || 0}%</div><div class="kpi-note">${sum.tuntasCount || 0} siswa tuntas</div></div>
+            <div><div class="kpi-label">Ketuntasan TP Kelas</div><div class="kpi-value">${tpModel.overallTuntasPct}</div><div class="kpi-note">Batas KKTP ${kktp}</div></div>
           </div>
           <div class="kpi-card">
             <div class="kpi-icon" style="background:var(--purple-soft);color:var(--purple);">${window.icon('target', 20)}</div>
-            <div><div class="kpi-label">Cakupan TP Terukur</div><div class="kpi-value">${tps.length}</div><div class="kpi-note">${cols.length} kolom asesmen</div></div>
+            <div><div class="kpi-label">Jumlah TP Terukur</div><div class="kpi-value">${tpCols.length}</div><div class="kpi-note">${belowKktpCount} siswa ada TP &lt; KKTP</div></div>
           </div>
         </div>
 
         <div class="chart-grid">
           <div class="card">
+            <div class="card-header"><div><h3 class="card-title">Ketercapaian Tujuan Pembelajaran (TP)</h3><p class="card-sub">Persentase penguasaan rata-rata tiap kode TP dari data Sumatif</p></div></div>
+            <div class="chart-box"><canvas id="chart-sub-tp"></canvas></div>
+          </div>
+          <div class="card">
             <div class="card-header"><div><h3 class="card-title">Rata-rata Nilai per Modul &amp; SAS</h3><p class="card-sub">Nilai efektif setelah kebijakan remedial</p></div></div>
             <div class="chart-box"><canvas id="chart-sub-cols"></canvas></div>
           </div>
+        </div>
+
+        <div class="tabs-bar" style="margin-bottom:14px;">
+          <button type="button" class="tab-btn ${MasterySubTab === 'tp' ? 'active' : ''}" data-mast-tab="tp">${window.icon('target', 15)} Rekap Nilai per TP (${tpCols.length})</button>
+          <button type="button" class="tab-btn ${MasterySubTab === 'sumatif' ? 'active' : ''}" data-mast-tab="sumatif">${window.icon('award', 15)} Rekap per Modul &amp; SAS (${cols.length})</button>
+        </div>
+
+        <div id="mast-panel-tp" class="${MasterySubTab === 'tp' ? '' : 'hidden'}">
           <div class="card">
-            <div class="card-header"><div><h3 class="card-title">Ketercapaian Tujuan Pembelajaran (TP)</h3><p class="card-sub">Persentase skor rata-rata tiap kode TP</p></div></div>
-            <div class="chart-box"><canvas id="chart-sub-tp"></canvas></div>
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Rekap Nilai per Tujuan Pembelajaran (TP) — ${window.esc(rep.subject)} (${window.esc(rep.kelas)})</h3>
+                <p class="card-sub">Data diambil dari hasil Sumatif yang sudah dinilai &bull; KKTP: <strong>${kktp}</strong> ${rep.hasSavedKatrol ? '&bull; <span class="badge badge-success">Penyesuaian Nilai Aktif</span>' : ''}</p>
+              </div>
+              <div class="btn-group">
+                ${rep.hasSavedKatrol ? `
+                  <select id="tp-view-mode" style="padding:6px 10px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface);font-size:13px;font-weight:700;">
+                    <option value="effective" ${MasteryViewMode !== 'raw' ? 'selected' : ''}>Tampilkan: Nilai Penyesuaian</option>
+                    <option value="raw" ${MasteryViewMode === 'raw' ? 'selected' : ''}>Tampilkan: Nilai Asli Sumatif</option>
+                  </select>` : ''}
+                ${(canKatrol && isStaff && tpCols.length) ? `
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-tp-katrol">${window.icon('spark', 14)} Naikkan Nilai (&lt; KKTP)</button>` : ''}
+                <button type="button" class="btn btn-outline btn-sm" id="btn-tp-excel">${window.icon('download', 14)} Ekspor Excel</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-tp-pdf">${window.icon('printer', 14)} Cetak / PDF</button>
+              </div>
+            </div>
+
+            ${(!rows.length || !tpCols.length) ? `
+              <div class="text-muted text-center" style="padding:28px;">
+                ${!rows.length ? 'Belum ada data siswa di kelas ini.' : 'Belum ada rincian nilai Tujuan Pembelajaran (TP) dari Sumatif yang sudah dinilai.'}
+              </div>` : `
+              <div class="table-wrap">
+                <table class="data-table leger-table">
+                  <thead>
+                    <tr>
+                      <th class="sticky-col">Siswa</th>
+                      ${tpCols.map(tc => `<th title="${window.esc(tc.title)}">${window.esc(tc.code)}<div style="font-size:10.5px;font-weight:600;color:var(--text-soft);max-width:130px;overflow:hidden;text-overflow:ellipsis;">${window.esc(tc.title)}</div></th>`).join('')}
+                      <th>Rata-rata TP</th>
+                      <th>Peringkat</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${tpModel.preparedRows.map(r => `
+                      <tr>
+                        <td class="sticky-col">
+                          <button type="button" class="btn-link" onclick="window.navigateTo('rapor', { nisn: '${window.esc(r.nisn)}' })">${window.esc(r.nama)}</button>
+                          <div class="text-soft" style="font-size:11.5px;">${window.esc(r.nisn)}</div>
+                        </td>
+                        ${tpCols.map(tc => {
+                          const c = r.tpVals[tc.code];
+                          if (c.val === null) return `<td class="text-soft">-</td>`;
+                          const cls = c.val >= kktp ? 'score-pass' : 'score-fail';
+                          const deltaTag = (c.hasAdj && c.delta > 0)
+                            ? `<span class="score-rem-tag" title="Asli: ${c.raw}, Ditambah: +${c.delta}">+${c.delta}</span>`
+                            : '';
+                          return `<td class="${cls}">${c.val}${deltaTag}</td>`;
+                        }).join('')}
+                        <td><strong>${r.avg !== null ? r.avg : '-'}</strong></td>
+                        <td><span class="badge badge-neutral">#${r.rank}</span></td>
+                        <td><span class="badge ${r.status === 'Tuntas' ? 'badge-success' : (r.status === 'Perlu Bimbingan' ? 'badge-danger' : 'badge-neutral')}">${window.esc(r.status)}</span></td>
+                      </tr>`).join('')}
+                  </tbody>
+                  <tfoot>
+                    <tr style="background:var(--surface-2);font-weight:700;">
+                      <td class="sticky-col">Rata-rata Kelas</td>
+                      ${tpModel.tpSummaries.map(s => `<td>${s.avg}</td>`).join('')}
+                      <td>${tpModel.overallAvg}</td>
+                      <td>-</td>
+                      <td>${tpModel.overallTuntasPct}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>`}
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-header">
-            <div><h3 class="card-title">Matriks Nilai Utuh — ${window.esc(rep.subject)} (${window.esc(rep.kelas)})</h3><p class="card-sub">Tanda [R] menandakan nilai sudah melewati penyesuaian remedial</p></div>
-            <button type="button" class="btn btn-outline btn-xs" id="btn-export-mastery">${window.icon('download', 14)} Ekspor CSV</button>
-          </div>
-          ${!rows.length ? `<div class="text-muted text-center" style="padding:24px;">Belum ada data siswa.</div>` : `
-            <div class="table-wrap">
-              <table class="data-table leger-table">
-                <thead>
-                  <tr>
-                    <th class="sticky-col">Siswa</th>
-                    <th>LKPD</th>
-                    ${cols.map(c => `<th title="${window.esc(c.label)}">${window.esc(c.shortLabel)}<div style="font-size:10px;font-weight:600;color:var(--text-soft);">KKTP ${c.kktp}</div></th>`).join('')}
-                    <th>Nilai Akhir</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rows.map(r => `
+        <div id="mast-panel-sumatif" class="${MasterySubTab === 'sumatif' ? '' : 'hidden'}">
+          <div class="card">
+            <div class="card-header">
+              <div><h3 class="card-title">Matriks Nilai per Paket Sumatif — ${window.esc(rep.subject)} (${window.esc(rep.kelas)})</h3><p class="card-sub">Tanda [R] menandakan nilai sudah melewati penyesuaian remedial</p></div>
+              <button type="button" class="btn btn-outline btn-xs" id="btn-export-mastery">${window.icon('download', 14)} Ekspor CSV</button>
+            </div>
+            ${!rows.length ? `<div class="text-muted text-center" style="padding:24px;">Belum ada data siswa.</div>` : `
+              <div class="table-wrap">
+                <table class="data-table leger-table">
+                  <thead>
                     <tr>
-                      <td class="sticky-col">
-                        <button type="button" class="btn-link" onclick="window.navigateTo('rapor', { nisn: '${window.esc(r.nisn)}' })">${window.esc(r.nama)}</button>
-                        <div class="text-soft" style="font-size:11px;">${window.esc(r.nisn)}</div>
-                      </td>
-                      <td>${r.lkpdDone} selesai</td>
-                      ${cols.map(c => {
-                        const sc = (r.scores && r.scores[c.colId]) || {};
-                        if (sc.effective === null || sc.effective === undefined) {
-                          return `<td class="text-soft">${sc.pending ? 'Menunggu' : '-'}</td>`;
-                        }
-                        const cls = sc.passed ? 'score-pass' : 'score-fail';
-                        const remTag = sc.remedial !== null && sc.remedial !== undefined ? `<span class="score-rem-tag" title="Awal: ${sc.original}, Remedial: ${sc.remedial}">R</span>` : '';
-                        return `<td class="${cls}">${sc.effective}${remTag}</td>`;
-                      }).join('')}
-                      <td><strong>${r.nilaiAkhir !== null ? r.nilaiAkhir : '-'}</strong></td>
-                      <td><span class="badge ${r.status === 'Tuntas' ? 'badge-success' : (r.status === 'Perlu Bimbingan' ? 'badge-danger' : 'badge-neutral')}">${window.esc(r.status)}</span></td>
-                    </tr>`).join('')}
-                </tbody>
-              </table>
-            </div>`}
+                      <th class="sticky-col">Siswa</th>
+                      <th>LKPD</th>
+                      ${cols.map(c => `<th title="${window.esc(c.label)}">${window.esc(c.shortLabel)}<div style="font-size:10px;font-weight:600;color:var(--text-soft);">KKTP ${c.kktp}</div></th>`).join('')}
+                      <th>Nilai Akhir</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rows.map(r => `
+                      <tr>
+                        <td class="sticky-col">
+                          <button type="button" class="btn-link" onclick="window.navigateTo('rapor', { nisn: '${window.esc(r.nisn)}' })">${window.esc(r.nama)}</button>
+                          <div class="text-soft" style="font-size:11px;">${window.esc(r.nisn)}</div>
+                        </td>
+                        <td>${r.lkpdDone} selesai</td>
+                        ${cols.map(c => {
+                          const sc = (r.scores && r.scores[c.colId]) || {};
+                          if (sc.effective === null || sc.effective === undefined) {
+                            return `<td class="text-soft">${sc.pending ? 'Menunggu' : '-'}</td>`;
+                          }
+                          const cls = sc.passed ? 'score-pass' : 'score-fail';
+                          const remTag = sc.remedial !== null && sc.remedial !== undefined ? `<span class="score-rem-tag" title="Awal: ${sc.original}, Remedial: ${sc.remedial}">R</span>` : '';
+                          return `<td class="${cls}">${sc.effective}${remTag}</td>`;
+                        }).join('')}
+                        <td><strong>${r.nilaiAkhir !== null ? r.nilaiAkhir : '-'}</strong></td>
+                        <td><span class="badge ${r.status === 'Tuntas' ? 'badge-success' : (r.status === 'Perlu Bimbingan' ? 'badge-danger' : 'badge-neutral')}">${window.esc(r.status)}</span></td>
+                      </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>`}
+          </div>
         </div>
       `;
 
@@ -157,13 +841,54 @@
               datasets: [{
                 label: 'Penguasaan (%)',
                 data: tps.length ? tps.map(x => x.avgPct) : [0],
-                backgroundColor: tps.map(x => x.avgPct >= 75 ? '#059669' : '#d97706'),
+                backgroundColor: tps.map(x => x.avgPct >= kktp ? '#059669' : '#d97706'),
                 borderRadius: 6
               }]
             },
             options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, max: 100 } } }
           }));
         }
+      }
+
+      target.querySelectorAll('[data-mast-tab]').forEach(btn => {
+        btn.onclick = () => {
+          MasterySubTab = btn.dataset.mastTab;
+          target.querySelectorAll('[data-mast-tab]').forEach(b => b.classList.toggle('active', b === btn));
+          target.querySelector('#mast-panel-tp').classList.toggle('hidden', MasterySubTab !== 'tp');
+          target.querySelector('#mast-panel-sumatif').classList.toggle('hidden', MasterySubTab !== 'sumatif');
+        };
+      });
+
+      const modeSel = target.querySelector('#tp-view-mode');
+      if (modeSel) {
+        modeSel.onchange = () => {
+          MasteryViewMode = modeSel.value;
+          window.renderSubjectMasteryTab(target, workspace);
+        };
+      }
+
+      const btnKatrol = target.querySelector('#btn-tp-katrol');
+      if (btnKatrol) {
+        btnKatrol.onclick = () => openTpKatrolModal(rep, () => {
+          MasteryViewMode = 'effective';
+          window.renderSubjectMasteryTab(target, workspace);
+        });
+      }
+
+      const btnTpExcel = target.querySelector('#btn-tp-excel');
+      if (btnTpExcel) {
+        btnTpExcel.onclick = () => {
+          if (!rows.length || !tpCols.length) return window.toast('Belum ada data TP untuk diekspor.', 'warning');
+          exportTpMatrixExcel(rep, useRawMode);
+        };
+      }
+
+      const btnTpPdf = target.querySelector('#btn-tp-pdf');
+      if (btnTpPdf) {
+        btnTpPdf.onclick = () => {
+          if (!rows.length || !tpCols.length) return window.toast('Belum ada data TP untuk dicetak.', 'warning');
+          printTpMatrixPdf(rep, useRawMode);
+        };
       }
 
       const btnExp = target.querySelector('#btn-export-mastery');
@@ -226,6 +951,7 @@
           </select>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="an-btn-load">${window.icon('chart', 15)} Analisis</button>
+        <button type="button" class="btn btn-outline btn-sm" id="an-btn-tp-rekap">${window.icon('target', 15)} Rekap Nilai TP &amp; Katrol</button>
       </div>
       <div id="an-result"></div>
     `;
@@ -238,6 +964,14 @@
     container.querySelector('#an-pkg').addEventListener('change', (e) => { AnalState.sumatifId = e.target.value; loadAnalyticsData(); });
     container.querySelector('#an-kls').addEventListener('change', (e) => { AnalState.kelas = e.target.value; loadAnalyticsData(); });
     container.querySelector('#an-btn-load').onclick = loadAnalyticsData;
+    container.querySelector('#an-btn-tp-rekap').onclick = () => {
+      if (AnalState.kelas && AnalState.kelas !== 'ALL') {
+        window.AppState.subjectFilter.kelas = AnalState.kelas;
+      }
+      window.AppState.currentSubjectTab = 'rekap';
+      MasterySubTab = 'tp';
+      window.navigateTo('subject', { subject: AnalState.subject });
+    };
 
     await loadAnalyticsData();
   };
