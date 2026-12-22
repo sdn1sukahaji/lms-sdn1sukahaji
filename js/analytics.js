@@ -393,12 +393,23 @@
         guidanceTps = scoredTps.filter(x => x.val < x.kktp).sort((a, b) => a.val - b.val);
       }
 
+      const formatTpWithDesc = (x) => {
+        const hasDesc = x.title && x.title.trim() && x.title.trim().toLowerCase() !== x.code.trim().toLowerCase();
+        return hasDesc ? `${x.code} — ${x.title} (${x.val})` : `${x.code} (${x.val})`;
+      };
+
       const bestSummary = bestTps.length
         ? `${bestTps.map(x => x.code).join(', ')} (${bestScore})`
+        : '-';
+      const bestDetailed = bestTps.length
+        ? bestTps.map(formatTpWithDesc).join('; ')
         : '-';
       const guidanceSummary = !scoredTps.length
         ? '-'
         : (guidanceTps.length ? guidanceTps.map(x => `${x.code} (${x.val})`).join(', ') : 'Tuntas Semua TP');
+      const guidanceDetailed = !scoredTps.length
+        ? '-'
+        : (guidanceTps.length ? guidanceTps.map(formatTpWithDesc).join('; ') : 'Tuntas Semua TP');
 
       const narasiTerbaik = bestTps.length
         ? `Menunjukkan penguasaan sangat baik pada ${bestTps.map(x => `${x.code} (${x.title})`).join('; ')} dengan capaian ${bestScore}.`
@@ -422,7 +433,9 @@
         bestTps,
         guidanceTps,
         bestSummary,
+        bestDetailed,
         guidanceSummary,
+        guidanceDetailed,
         narasiTerbaik,
         narasiBimbingan
       };
@@ -486,8 +499,8 @@
           r.avg !== null ? r.avg : '-',
           r.rank,
           r.status,
-          r.bestSummary,
-          r.guidanceSummary
+          r.bestDetailed,
+          r.guidanceDetailed
         ]);
       });
 
@@ -510,8 +523,8 @@
         { wch: 13 },
         { wch: 11 },
         { wch: 18 },
-        { wch: 22 },
-        { wch: 26 }
+        { wch: 44 },
+        { wch: 46 }
       ];
       ws1['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
 
@@ -529,12 +542,14 @@
         NISN: r.nisn,
         Nama_Siswa: r.nama,
         Rata_Rata_TP: r.avg !== null ? r.avg : '-',
-        TP_Terbaik: r.bestSummary,
-        TP_Perlu_Bimbingan: r.guidanceSummary,
+        TP_Terbaik_Ringkas: r.bestSummary,
+        TP_Terbaik_Lengkap_Deskripsi: r.bestDetailed,
+        TP_Perlu_Bimbingan_Ringkas: r.guidanceSummary,
+        TP_Perlu_Bimbingan_Lengkap_Deskripsi: r.guidanceDetailed,
         Narasi_Capaian_Terbaik: r.narasiTerbaik,
         Narasi_Perlu_Bimbingan: r.narasiBimbingan
       })));
-      ws3['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 28 }, { wch: 14 }, { wch: 22 }, { wch: 26 }, { wch: 52 }, { wch: 52 }];
+      ws3['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 28 }, { wch: 14 }, { wch: 20 }, { wch: 46 }, { wch: 24 }, { wch: 48 }, { wch: 52 }, { wch: 52 }];
       ws3['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
 
       const wb = XLSX.utils.book_new();
@@ -582,6 +597,7 @@
     .fail { color: #b91c1c; font-weight: 700; background: #fef2f2; }
     .pass { color: #0f172a; }
     .kat { font-size: 9px; color: #047857; font-weight: 700; margin-left: 2px; }
+    .tp-desc-mini { font-size: 9.5px; color: #334155; font-weight: 400; margin-top: 2px; line-height: 1.3; }
     tfoot td { background: #f1f5f9; font-weight: 700; }
     .tp-legend { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; margin-bottom: 14px; font-size: 10.5px; }
     .tp-legend strong { display: block; margin-bottom: 4px; }
@@ -617,11 +633,11 @@
         <th style="width:86px;">NISN</th>
         <th class="left" style="min-width:165px;">Nama Siswa</th>
         ${tpCols.map(tc => `<th>${window.esc(tc.code)}</th>`).join('')}
-        <th style="width:58px;">Rata2</th>
-        <th style="width:42px;">Rank</th>
-        <th style="width:110px;">TP Terbaik</th>
-        <th style="width:130px;">Perlu Bimbingan</th>
-        <th style="width:82px;">Status</th>
+        <th style="width:52px;">Rata2</th>
+        <th style="width:38px;">Rank</th>
+        <th style="min-width:155px;">TP Terbaik (Deskripsi)</th>
+        <th style="min-width:165px;">Perlu Bimbingan (Deskripsi)</th>
+        <th style="width:76px;">Status</th>
       </tr>
     </thead>
     <tbody>
@@ -639,8 +655,8 @@
           }).join('')}
           <td><strong>${r.avg !== null ? r.avg : '-'}</strong></td>
           <td>${r.rank}</td>
-          <td class="left">${window.esc(r.bestSummary)}</td>
-          <td class="left ${r.guidanceTps.length ? 'fail' : ''}">${window.esc(r.guidanceSummary)}</td>
+          <td class="left">${r.bestTps.length ? r.bestTps.map(x => `<div><strong>${window.esc(x.code)} (${x.val})</strong><div class="tp-desc-mini">${window.esc(x.title)}</div></div>`).join('') : '-'}</td>
+          <td class="left ${r.guidanceTps.length ? 'fail' : ''}">${!r.bestTps.length ? '-' : (r.guidanceTps.length ? r.guidanceTps.map(x => `<div><strong>${window.esc(x.code)} (${x.val})</strong><div class="tp-desc-mini">${window.esc(x.title)}</div></div>`).join('') : 'Tuntas Semua TP')}</td>
           <td>${window.esc(r.status)}</td>
         </tr>`).join('')}
     </tbody>
@@ -816,8 +832,18 @@
                         }).join('')}
                         <td><strong>${r.avg !== null ? r.avg : '-'}</strong></td>
                         <td><span class="badge badge-neutral">#${r.rank}</span></td>
-                        <td>${r.bestTps.length ? `<span class="badge badge-success" title="${window.esc(r.narasiTerbaik)}">${window.esc(r.bestSummary)}</span>` : '<span class="text-soft">-</span>'}</td>
-                        <td>${!r.bestTps.length ? '<span class="text-soft">-</span>' : (r.guidanceTps.length ? `<span class="badge badge-danger" title="${window.esc(r.narasiBimbingan)}">${window.esc(r.guidanceSummary)}</span>` : `<span class="badge badge-success">Tuntas Semua</span>`)}</td>
+                        <td style="min-width:190px;white-space:normal;">
+                          ${r.bestTps.length ? `
+                            <span class="badge badge-success">${window.esc(r.bestSummary)}</span>
+                            <div class="text-muted" style="font-size:12px;margin-top:4px;">${r.bestTps.map(x => `${window.esc(x.code)}: ${window.esc(x.title)}`).join('<br/>')}</div>
+                          ` : '<span class="text-soft">-</span>'}
+                        </td>
+                        <td style="min-width:200px;white-space:normal;">
+                          ${!r.bestTps.length ? '<span class="text-soft">-</span>' : (r.guidanceTps.length ? `
+                            <span class="badge badge-danger">${window.esc(r.guidanceSummary)}</span>
+                            <div class="text-muted" style="font-size:12px;margin-top:4px;">${r.guidanceTps.map(x => `${window.esc(x.code)}: ${window.esc(x.title)} (${x.val})`).join('<br/>')}</div>
+                          ` : `<span class="badge badge-success">Tuntas Semua TP</span>`)}
+                        </td>
                         <td><span class="badge ${r.status === 'Tuntas' ? 'badge-success' : (r.status === 'Perlu Bimbingan' ? 'badge-danger' : 'badge-neutral')}">${window.esc(r.status)}</span></td>
                       </tr>`).join('')}
                   </tbody>
@@ -1550,6 +1576,7 @@
         : 0;
 
       // Rekapitulasi TP Terbaik & Perlu Bimbingan per Mata Pelajaran untuk siswa ini
+      const tpDescMap = res.tpDescriptions || {};
       const tpBySubj = {};
       gradedSum.forEach(s => {
         const subj = String(s.subject || 'Umum').trim();
@@ -1560,7 +1587,8 @@
           const t = tpObj[k];
           if (!t) return;
           const code = String(t.code || k).trim();
-          const title = String(t.title || code).trim();
+          const officialTitle = tpDescMap[subj.toLowerCase() + '|' + code.toLowerCase()];
+          const title = officialTitle || String(t.title || code).trim();
           if (!tpBySubj[subj].tps[code]) {
             tpBySubj[subj].tps[code] = { code, title, earned: 0, max: 0, pctList: [] };
           }
