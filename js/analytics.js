@@ -34,7 +34,7 @@
       .filter(Boolean);
   }
 
-  let MasterySubTab = 'tp'; // 'tp' | 'sumatif'
+  let MasterySubTab = 'tp'; // 'tp' | 'achievement' | 'sumatif'
   let MasteryViewMode = 'effective'; // 'effective' | 'raw'
 
   function ensureXlsxLoaded() {
@@ -375,6 +375,40 @@
       const status = (avg === null || avg === undefined)
         ? 'Belum Ada Nilai'
         : (avg >= kktp ? 'Tuntas' : 'Perlu Bimbingan');
+
+      // Rekapitulasi TP Terbaik & TP Perlu Bimbingan (< KKTP) per siswa
+      const scoredTps = tpCols
+        .map(tc => {
+          const c = tpVals[tc.code];
+          return (c && c.val !== null) ? { code: tc.code, title: tc.title || tc.code, val: c.val, kktp: c.kktp } : null;
+        })
+        .filter(Boolean);
+
+      let bestTps = [];
+      let bestScore = null;
+      let guidanceTps = [];
+      if (scoredTps.length) {
+        bestScore = Math.max(...scoredTps.map(x => x.val));
+        bestTps = scoredTps.filter(x => x.val === bestScore);
+        guidanceTps = scoredTps.filter(x => x.val < x.kktp).sort((a, b) => a.val - b.val);
+      }
+
+      const bestSummary = bestTps.length
+        ? `${bestTps.map(x => x.code).join(', ')} (${bestScore})`
+        : '-';
+      const guidanceSummary = !scoredTps.length
+        ? '-'
+        : (guidanceTps.length ? guidanceTps.map(x => `${x.code} (${x.val})`).join(', ') : 'Tuntas Semua TP');
+
+      const narasiTerbaik = bestTps.length
+        ? `Menunjukkan penguasaan sangat baik pada ${bestTps.map(x => `${x.code} (${x.title})`).join('; ')} dengan capaian ${bestScore}.`
+        : '-';
+      const narasiBimbingan = !scoredTps.length
+        ? '-'
+        : (guidanceTps.length
+            ? `Perlu bimbingan lebih lanjut pada ${guidanceTps.map(x => `${x.code} (${x.title}: ${x.val})`).join('; ')}.`
+            : 'Sudah menuntaskan seluruh Tujuan Pembelajaran dengan baik.');
+
       return {
         no: idx + 1,
         nisn: r.nisn,
@@ -383,7 +417,14 @@
         tpVals,
         avg: (avg !== null && avg !== undefined) ? Number(avg) : null,
         rank: ranks[idx] || '-',
-        status
+        status,
+        bestScore,
+        bestTps,
+        guidanceTps,
+        bestSummary,
+        guidanceSummary,
+        narasiTerbaik,
+        narasiBimbingan
       };
     });
 
@@ -420,7 +461,7 @@
       const tpCols = rep.tpColumns || [];
       const model  = buildTpReportExportModel(rep, useRawMode);
       const modeLabel = useRawMode ? 'Nilai Asli Sumatif' : (rep.hasSavedKatrol ? 'Nilai Penyesuaian (Katrol KKTP)' : 'Nilai Asli Sumatif');
-      const totalCols = 3 + tpCols.length + 3; // No, NISN, Nama + TPs + Rata-rata, Peringkat, Status
+      const totalCols = 3 + tpCols.length + 5; // No, NISN, Nama + TPs + Rata-rata, Rank, Status, TP Terbaik, Perlu Bimbingan
       const padRow = (arr) => {
         const out = arr.slice();
         while (out.length < totalCols) out.push('');
@@ -430,10 +471,10 @@
       const aoa = [
         padRow([window.LMS_CONFIG.SCHOOL_NAME.toUpperCase()]),
         padRow([window.LMS_CONFIG.SCHOOL_SUB]),
-        padRow(['REKAP NILAI PER TUJUAN PEMBELAJARAN (TP) — SUMBER DATA SUMATIF']),
+        padRow(['REKAP NILAI & PENCAPAIAN TUJUAN PEMBELAJARAN (TP) — SUMBER DATA SUMATIF']),
         padRow([`Mata Pelajaran: ${rep.subject}`, '', `Kelas: ${rep.kelas}`, `KKTP: ${model.kktp}`, `Sumber Nilai: ${modeLabel}`]),
         padRow([]),
-        ['No', 'NISN', 'Nama Siswa', ...tpCols.map(tc => tc.code), 'Rata-rata TP', 'Peringkat', 'Status Ketuntasan']
+        ['No', 'NISN', 'Nama Siswa', ...tpCols.map(tc => tc.code), 'Rata-rata TP', 'Peringkat', 'Status Ketuntasan', 'TP Terbaik', 'TP Perlu Bimbingan']
       ];
 
       model.preparedRows.forEach(r => {
@@ -444,14 +485,16 @@
           ...tpCols.map(tc => r.tpVals[tc.code].val !== null ? r.tpVals[tc.code].val : '-'),
           r.avg !== null ? r.avg : '-',
           r.rank,
-          r.status
+          r.status,
+          r.bestSummary,
+          r.guidanceSummary
         ]);
       });
 
-      aoa.push(['', '', 'Rata-rata Kelas', ...model.tpSummaries.map(s => s.avg), model.overallAvg, '', '']);
-      aoa.push(['', '', 'Nilai Tertinggi', ...model.tpSummaries.map(s => s.max), model.overallMax, '', '']);
-      aoa.push(['', '', 'Nilai Terendah',  ...model.tpSummaries.map(s => s.min), model.overallMin, '', '']);
-      aoa.push(['', '', 'Ketuntasan KKTP', ...model.tpSummaries.map(s => s.tuntasPct), model.overallTuntasPct, '', '']);
+      aoa.push(['', '', 'Rata-rata Kelas', ...model.tpSummaries.map(s => s.avg), model.overallAvg, '', '', '', '']);
+      aoa.push(['', '', 'Nilai Tertinggi', ...model.tpSummaries.map(s => s.max), model.overallMax, '', '', '', '']);
+      aoa.push(['', '', 'Nilai Terendah',  ...model.tpSummaries.map(s => s.min), model.overallMin, '', '', '', '']);
+      aoa.push(['', '', 'Ketuntasan KKTP', ...model.tpSummaries.map(s => s.tuntasPct), model.overallTuntasPct, '', '', '', '']);
 
       const ws1 = XLSX.utils.aoa_to_sheet(aoa);
       ws1['!merges'] = [
@@ -466,7 +509,9 @@
         ...tpCols.map(() => ({ wch: 11 })),
         { wch: 13 },
         { wch: 11 },
-        { wch: 18 }
+        { wch: 18 },
+        { wch: 22 },
+        { wch: 26 }
       ];
       ws1['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
 
@@ -479,8 +524,22 @@
       })));
       ws2['!cols'] = [{ wch: 5 }, { wch: 14 }, { wch: 62 }, { wch: 16 }, { wch: 14 }];
 
+      const ws3 = XLSX.utils.json_to_sheet(model.preparedRows.map(r => ({
+        No: r.no,
+        NISN: r.nisn,
+        Nama_Siswa: r.nama,
+        Rata_Rata_TP: r.avg !== null ? r.avg : '-',
+        TP_Terbaik: r.bestSummary,
+        TP_Perlu_Bimbingan: r.guidanceSummary,
+        Narasi_Capaian_Terbaik: r.narasiTerbaik,
+        Narasi_Perlu_Bimbingan: r.narasiBimbingan
+      })));
+      ws3['!cols'] = [{ wch: 5 }, { wch: 15 }, { wch: 28 }, { wch: 14 }, { wch: 22 }, { wch: 26 }, { wch: 52 }, { wch: 52 }];
+      ws3['!pageSetup'] = { orientation: 'landscape', paperSize: 9, fitToWidth: 1, fitToHeight: 0 };
+
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws1, 'Rekap_Nilai_TP');
+      XLSX.utils.book_append_sheet(wb, ws3, 'Pencapaian_TP_Siswa');
       XLSX.utils.book_append_sheet(wb, ws2, 'Daftar_TP');
       const safeName = `Rekap_TP_${rep.subject}_${rep.kelas}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
       XLSX.writeFile(wb, `${safeName}.xlsx`);
@@ -558,9 +617,11 @@
         <th style="width:86px;">NISN</th>
         <th class="left" style="min-width:165px;">Nama Siswa</th>
         ${tpCols.map(tc => `<th>${window.esc(tc.code)}</th>`).join('')}
-        <th style="width:62px;">Rata-rata</th>
-        <th style="width:46px;">Rank</th>
-        <th style="width:88px;">Status</th>
+        <th style="width:58px;">Rata2</th>
+        <th style="width:42px;">Rank</th>
+        <th style="width:110px;">TP Terbaik</th>
+        <th style="width:130px;">Perlu Bimbingan</th>
+        <th style="width:82px;">Status</th>
       </tr>
     </thead>
     <tbody>
@@ -578,6 +639,8 @@
           }).join('')}
           <td><strong>${r.avg !== null ? r.avg : '-'}</strong></td>
           <td>${r.rank}</td>
+          <td class="left">${window.esc(r.bestSummary)}</td>
+          <td class="left ${r.guidanceTps.length ? 'fail' : ''}">${window.esc(r.guidanceSummary)}</td>
           <td>${window.esc(r.status)}</td>
         </tr>`).join('')}
     </tbody>
@@ -587,12 +650,12 @@
         ${model.tpSummaries.map(s => `<td>${s.avg}</td>`).join('')}
         <td>${model.overallAvg}</td>
         <td>-</td>
-        <td>${model.overallTuntasPct}</td>
+        <td colspan="3">${model.overallTuntasPct}</td>
       </tr>
       <tr>
         <td colspan="3" class="left">Ketuntasan (&ge; KKTP ${model.kktp})</td>
         ${model.tpSummaries.map(s => `<td>${s.tuntasPct}</td>`).join('')}
-        <td colspan="3">${model.overallTuntasPct}</td>
+        <td colspan="5">${model.overallTuntasPct}</td>
       </tr>
     </tfoot>
   </table>
@@ -694,7 +757,8 @@
 
         <div class="tabs-bar" style="margin-bottom:14px;">
           <button type="button" class="tab-btn ${MasterySubTab === 'tp' ? 'active' : ''}" data-mast-tab="tp">${window.icon('target', 15)} Rekap Nilai per TP (${tpCols.length})</button>
-          <button type="button" class="tab-btn ${MasterySubTab === 'sumatif' ? 'active' : ''}" data-mast-tab="sumatif">${window.icon('award', 15)} Rekap per Modul &amp; SAS (${cols.length})</button>
+          <button type="button" class="tab-btn ${MasterySubTab === 'achievement' ? 'active' : ''}" data-mast-tab="achievement">${window.icon('award', 15)} Pencapaian TP &amp; Deskripsi</button>
+          <button type="button" class="tab-btn ${MasterySubTab === 'sumatif' ? 'active' : ''}" data-mast-tab="sumatif">${window.icon('layers', 15)} Rekap per Modul &amp; SAS (${cols.length})</button>
         </div>
 
         <div id="mast-panel-tp" class="${MasterySubTab === 'tp' ? '' : 'hidden'}">
@@ -729,6 +793,8 @@
                       ${tpCols.map(tc => `<th title="${window.esc(tc.title)}">${window.esc(tc.code)}<div style="font-size:10.5px;font-weight:600;color:var(--text-soft);max-width:130px;overflow:hidden;text-overflow:ellipsis;">${window.esc(tc.title)}</div></th>`).join('')}
                       <th>Rata-rata TP</th>
                       <th>Peringkat</th>
+                      <th>TP Terbaik</th>
+                      <th>Perlu Bimbingan</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -750,6 +816,8 @@
                         }).join('')}
                         <td><strong>${r.avg !== null ? r.avg : '-'}</strong></td>
                         <td><span class="badge badge-neutral">#${r.rank}</span></td>
+                        <td>${r.bestTps.length ? `<span class="badge badge-success" title="${window.esc(r.narasiTerbaik)}">${window.esc(r.bestSummary)}</span>` : '<span class="text-soft">-</span>'}</td>
+                        <td>${!r.bestTps.length ? '<span class="text-soft">-</span>' : (r.guidanceTps.length ? `<span class="badge badge-danger" title="${window.esc(r.narasiBimbingan)}">${window.esc(r.guidanceSummary)}</span>` : `<span class="badge badge-success">Tuntas Semua</span>`)}</td>
                         <td><span class="badge ${r.status === 'Tuntas' ? 'badge-success' : (r.status === 'Perlu Bimbingan' ? 'badge-danger' : 'badge-neutral')}">${window.esc(r.status)}</span></td>
                       </tr>`).join('')}
                   </tbody>
@@ -759,9 +827,69 @@
                       ${tpModel.tpSummaries.map(s => `<td>${s.avg}</td>`).join('')}
                       <td>${tpModel.overallAvg}</td>
                       <td>-</td>
-                      <td>${tpModel.overallTuntasPct}</td>
+                      <td colspan="3">${tpModel.overallTuntasPct}</td>
                     </tr>
                   </tfoot>
+                </table>
+              </div>`}
+          </div>
+        </div>
+
+        <div id="mast-panel-achievement" class="${MasterySubTab === 'achievement' ? '' : 'hidden'}">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Rekapitulasi Pencapaian TP per Anak — ${window.esc(rep.subject)} (${window.esc(rep.kelas)})</h3>
+                <p class="card-sub">Menampilkan TP dengan pencapaian terbaik, TP yang masih perlu bimbingan (&lt; KKTP ${kktp}), dan ringkasan deskripsi siap rapor.</p>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-outline btn-sm" id="btn-ach-excel">${window.icon('download', 14)} Ekspor Excel</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-ach-pdf">${window.icon('printer', 14)} Cetak / PDF</button>
+              </div>
+            </div>
+            ${(!rows.length || !tpCols.length) ? `
+              <div class="text-muted text-center" style="padding:28px;">Belum ada rincian pencapaian TP dari Sumatif pada mata pelajaran ini.</div>` : `
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th style="width:42px;">No</th>
+                      <th>Siswa</th>
+                      <th>Rata2 TP</th>
+                      <th>Pencapaian TP Terbaik</th>
+                      <th>TP Perlu Bimbingan (&lt; KKTP ${kktp})</th>
+                      <th>Deskripsi Capaian (Siap Rapor)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${tpModel.preparedRows.map(r => `
+                      <tr>
+                        <td>${r.no}</td>
+                        <td>
+                          <button type="button" class="btn-link" onclick="window.navigateTo('rapor', { nisn: '${window.esc(r.nisn)}' })">${window.esc(r.nama)}</button>
+                          <div class="text-soft" style="font-size:11.5px;">${window.esc(r.nisn)}</div>
+                        </td>
+                        <td><strong>${r.avg !== null ? r.avg : '-'}</strong></td>
+                        <td>
+                          ${r.bestTps.length ? `
+                            <span class="badge badge-success">${window.esc(r.bestSummary)}</span>
+                            <div class="text-muted" style="font-size:12px;margin-top:4px;">${r.bestTps.map(x => window.esc(x.title)).join('; ')}</div>
+                          ` : '<span class="text-soft">-</span>'}
+                        </td>
+                        <td>
+                          ${!r.bestTps.length ? '<span class="text-soft">-</span>' : (r.guidanceTps.length ? `
+                            <span class="badge badge-danger">${window.esc(r.guidanceSummary)}</span>
+                            <div class="text-muted" style="font-size:12px;margin-top:4px;">${r.guidanceTps.map(x => `${window.esc(x.code)}: ${window.esc(x.title)} (${x.val})`).join('<br/>')}</div>
+                          ` : `<span class="badge badge-success">Semua TP Tuntas (&ge; ${kktp})</span>`)}
+                        </td>
+                        <td style="font-size:12.5px;min-width:250px;">
+                          ${r.bestTps.length ? `
+                            <div><strong style="color:var(--success-text);">Terbaik:</strong> ${window.esc(r.narasiTerbaik)}</div>
+                            <div class="mt-1"><strong style="color:${r.guidanceTps.length ? 'var(--danger-text)' : 'var(--text-muted)'};">Tindak Lanjut:</strong> ${window.esc(r.narasiBimbingan)}</div>
+                          ` : '<span class="text-soft">Belum ada nilai sumatif.</span>'}
+                        </td>
+                      </tr>`).join('')}
+                  </tbody>
                 </table>
               </div>`}
           </div>
@@ -855,6 +983,7 @@
           MasterySubTab = btn.dataset.mastTab;
           target.querySelectorAll('[data-mast-tab]').forEach(b => b.classList.toggle('active', b === btn));
           target.querySelector('#mast-panel-tp').classList.toggle('hidden', MasterySubTab !== 'tp');
+          target.querySelector('#mast-panel-achievement').classList.toggle('hidden', MasterySubTab !== 'achievement');
           target.querySelector('#mast-panel-sumatif').classList.toggle('hidden', MasterySubTab !== 'sumatif');
         };
       });
@@ -886,6 +1015,21 @@
       const btnTpPdf = target.querySelector('#btn-tp-pdf');
       if (btnTpPdf) {
         btnTpPdf.onclick = () => {
+          if (!rows.length || !tpCols.length) return window.toast('Belum ada data TP untuk dicetak.', 'warning');
+          printTpMatrixPdf(rep, useRawMode);
+        };
+      }
+
+      const btnAchExcel = target.querySelector('#btn-ach-excel');
+      if (btnAchExcel) {
+        btnAchExcel.onclick = () => {
+          if (!rows.length || !tpCols.length) return window.toast('Belum ada data TP untuk diekspor.', 'warning');
+          exportTpMatrixExcel(rep, useRawMode);
+        };
+      }
+      const btnAchPdf = target.querySelector('#btn-ach-pdf');
+      if (btnAchPdf) {
+        btnAchPdf.onclick = () => {
           if (!rows.length || !tpCols.length) return window.toast('Belum ada data TP untuk dicetak.', 'warning');
           printTpMatrixPdf(rep, useRawMode);
         };
@@ -1405,6 +1549,55 @@
         ? Math.round(gradedSum.reduce((a, b) => a + Number(b.finalScore || 0), 0) / gradedSum.length)
         : 0;
 
+      // Rekapitulasi TP Terbaik & Perlu Bimbingan per Mata Pelajaran untuk siswa ini
+      const tpBySubj = {};
+      gradedSum.forEach(s => {
+        const subj = String(s.subject || 'Umum').trim();
+        const kktp = Number(s.kktp || 75);
+        const tpObj = window.parseJsonSafe(s.tpSummaryJson || s.tpSummary, {});
+        if (!tpBySubj[subj]) tpBySubj[subj] = { subject: subj, kktp, tps: {} };
+        Object.keys(tpObj || {}).forEach(k => {
+          const t = tpObj[k];
+          if (!t) return;
+          const code = String(t.code || k).trim();
+          const title = String(t.title || code).trim();
+          if (!tpBySubj[subj].tps[code]) {
+            tpBySubj[subj].tps[code] = { code, title, earned: 0, max: 0, pctList: [] };
+          }
+          const max = Number(t.max || 0);
+          const earned = Number(t.earned || 0);
+          if (max > 0) {
+            tpBySubj[subj].tps[code].earned += earned;
+            tpBySubj[subj].tps[code].max += max;
+          } else if (t.pct !== undefined && t.pct !== null) {
+            tpBySubj[subj].tps[code].pctList.push(Number(t.pct));
+          }
+        });
+      });
+
+      const subjectTpRecap = Object.values(tpBySubj).map(entry => {
+        const tpVals = Object.values(entry.tps).map(t => {
+          const val = t.max > 0
+            ? Math.round((t.earned / t.max) * 100)
+            : (t.pctList.length ? Math.round(t.pctList.reduce((a, b) => a + b, 0) / t.pctList.length) : 0);
+          return { code: t.code, title: t.title, val };
+        }).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+
+        if (!tpVals.length) return null;
+        const avgTp = Math.round(tpVals.reduce((a, b) => a + b.val, 0) / tpVals.length);
+        const bestScore = Math.max(...tpVals.map(x => x.val));
+        const bestTps = tpVals.filter(x => x.val === bestScore);
+        const guidanceTps = tpVals.filter(x => x.val < entry.kktp).sort((a, b) => a.val - b.val);
+        return {
+          subject: entry.subject,
+          kktp: entry.kktp,
+          avgTp,
+          bestScore,
+          bestTps,
+          guidanceTps
+        };
+      }).filter(Boolean).sort((a, b) => a.subject.localeCompare(b.subject));
+
       out.innerHTML = `
         <div class="card">
           <div class="print-only" style="border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;text-align:center;">
@@ -1423,6 +1616,33 @@
             </div>
           </div>
         </div>
+
+        ${subjectTpRecap.length ? `
+          <div class="card">
+            <div class="card-header"><div><h3 class="card-title">Rekapitulasi Pencapaian Tujuan Pembelajaran (TP) per Mata Pelajaran</h3><p class="card-sub">TP terbaik dan TP yang masih perlu bimbingan (&lt; KKTP) berdasarkan hasil Sumatif</p></div></div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Mata Pelajaran</th><th>Rata2 TP</th><th>Pencapaian TP Terbaik</th><th>TP Perlu Bimbingan</th></tr></thead>
+                <tbody>
+                  ${subjectTpRecap.map(rec => `
+                    <tr>
+                      <td><strong>${window.esc(rec.subject)}</strong><div class="text-soft" style="font-size:11.5px;">KKTP ${rec.kktp}</div></td>
+                      <td><strong>${rec.avgTp}</strong></td>
+                      <td>
+                        <span class="badge badge-success">${window.esc(rec.bestTps.map(x => `${x.code} (${x.val})`).join(', '))}</span>
+                        <div class="text-muted" style="font-size:12px;margin-top:3px;">${rec.bestTps.map(x => window.esc(x.title)).join('; ')}</div>
+                      </td>
+                      <td>
+                        ${rec.guidanceTps.length ? `
+                          <span class="badge badge-danger">${window.esc(rec.guidanceTps.map(x => `${x.code} (${x.val})`).join(', '))}</span>
+                          <div class="text-muted" style="font-size:12px;margin-top:3px;">${rec.guidanceTps.map(x => `${window.esc(x.code)}: ${window.esc(x.title)}`).join('; ')}</div>
+                        ` : `<span class="badge badge-success">Semua TP Tuntas</span>`}
+                      </td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>` : ''}
 
         <div class="card">
           <div class="card-header"><div><h3 class="card-title">Riwayat Penilaian Sumatif &amp; Ketercapaian TP</h3><p class="card-sub">Daftar hasil sumatif modul dan SAS</p></div></div>
